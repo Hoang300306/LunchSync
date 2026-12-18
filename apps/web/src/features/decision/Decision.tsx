@@ -1,0 +1,256 @@
+import { useState, type FormEvent } from 'react'
+import { Check, Dices, Plus, Trash2, Vote } from 'lucide-react'
+import type { Dish, Favorite } from '@lunchsync/contracts'
+import { request, useAction, useResource } from '../../shared/api/client'
+import { useRoom } from '../../shared/realtime/room'
+import { Dialog, ErrorNote, MenuLink, Pending, countdown, localInput } from '../../shared/ui/controls'
+import { Link, navigate } from '../../shared/ui/navigation'
+
+export function Decision() {
+  const { room, base, refresh } = useRoom()
+  const dishes = useResource<Dish[]>('/dishes')
+  const [category, setCategory] = useState('')
+  const { run, error, busy } = useAction()
+  const dish = room.rolledDish
+  return (
+    <section className="panel stack">
+      <h2>Quay món</h2>
+      <label>
+        Nhóm món
+        <select value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">Tất cả</option>
+          {[...new Set(dishes.data?.map((d) => d.category))].map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+      </label>
+      <ErrorNote error={dishes.error} retry={dishes.refresh} />
+      <div className="highlight center stack">
+        <Dices size={37} />
+        <h2>{dish?.name ?? 'Hôm nay ăn gì?'}</h2>
+        {dish && <p>Kết quả mới nhất của nhóm</p>}
+      </div>
+      <button
+        className="button primary"
+        disabled={busy}
+        onClick={() =>
+          run(async () => {
+            await request(base + '/roll', 'POST', category ? { category } : {})
+            refresh()
+          })
+        }
+      >
+        {dish ? 'Quay lại' : 'Quay ngay'}
+      </button>
+      {dish && room.me.isHost && !room.poll && (
+        <button
+          className="button soft"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              await request(base + '/roll/accept', 'POST', { dishId: dish.id })
+              refresh()
+              navigate(base)
+            })
+          }
+        >
+          Chọn {dish.name}
+        </button>
+      )}
+      {room.me.isHost && room.state === 'DRAFT' && (
+        <Link className="button outline" href={base + '/poll/new'}>
+          <Vote /> Tạo bình chọn
+        </Link>
+      )}
+      <ErrorNote error={error} />
+    </section>
+  )
+}
+
+export function PollForm() {
+  const { room, base, refresh, now } = useRoom()
+  const { run, busy, error } = useAction()
+  const favorites = useResource<Favorite[]>('/me/favorites')
+  const [rows, setRows] = useState([
+    { restaurantName: '', deepLink: '' },
+    { restaurantName: '', deepLink: '' },
+  ])
+  const [deadline] = useState(() =>
+    localInput(Math.min(now + 10 * 60_000, (now + Date.parse(room.cutOffTime)) / 2)),
+  )
+  function setRow(index: number, field: 'restaurantName' | 'deepLink', value: string) {
+    setRows((r) => r.map((row, i) => (i === index ? { ...row, [field]: value } : row)))
+  }
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const deadline = String(new FormData(e.currentTarget).get('deadline'))
+    void run(async () => {
+      const votingDeadline = new Date(deadline)
+      if (votingDeadline.getTime() <= now || votingDeadline.getTime() >= Date.parse(room.cutOffTime)) {
+        throw new Error('Hạn bình chọn phải sau hiện tại và trước giờ chốt đơn.')
+      }
+      const candidates = rows.map((r) => ({
+        restaurantName: r.restaurantName.trim(),
+        deepLink: r.deepLink.trim() || undefined,
+      }))
+      await request(base + '/polls', 'POST', { candidates, votingDeadline: votingDeadline.toISOString() })
+      refresh()
+      navigate(base, true)
+    })
+  }
+  return (
+    <form className="panel stack" onSubmit={submit}>
+      <h2>Bình chọn quán ăn</h2>
+      {!!favorites.data?.length && (
+        <div className="row">
+          {favorites.data.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              className="button soft"
+              onClick={() => {
+                const index = rows.findIndex((r) => !r.restaurantName && !r.deepLink)
+                const entry = { restaurantName: f.name, deepLink: f.deepLink || '' }
+                setRows(index === -1 ? [...rows, entry] : rows.map((r, i) => (i === index ? entry : r)))
+              }}
+            >
+              <Plus /> {f.name}
+            </button>
+          ))}
+        </div>
+      )}
+      {rows.map((r, i) => (
+        <div key={i} className="stack compact">
+          <div className="row">
+            <label className="grow">
+              Quán {i + 1}
+              <input
+                required
+                pattern=".*\S.*"
+                maxLength={150}
+                value={r.restaurantName}
+                onChange={(e) => setRow(i, 'restaurantName', e.target.value)}
+              />
+            </label>
+            {rows.length > 2 && (
+              <button
+                className="icon-button self-end"
+                type="button"
+                aria-label={'Xóa quán ' + (i + 1)}
+                onClick={() => setRows(rows.filter((_, j) => i !== j))}
+              >
+                <Trash2 />
+              </button>
+            )}
+          </div>
+          <input
+            type="url"
+            pattern="https://.*"
+            maxLength={500}
+            aria-label={'Liên kết quán ' + (i + 1)}
+            placeholder="Link thực đơn https://… (tùy chọn)"
+            value={r.deepLink}
+            onChange={(e) => setRow(i, 'deepLink', e.target.value)}
+          />
+        </div>
+      ))}
+      <button
+        type="button"
+        className="text-link"
+        onClick={() => setRows([...rows, { restaurantName: '', deepLink: '' }])}
+      >
+        <Plus /> Thêm quán
+      </button>
+      <label>
+        Hạn bình chọn
+        <input required name="deadline" type="datetime-local" defaultValue={deadline} />
+      </label>
+      <ErrorNote error={error} />
+      <button className="button primary" disabled={busy}>
+        Bắt đầu bình chọn
+      </button>
+    </form>
+  )
+}
+
+export function PollView() {
+  const { room, base, refresh, now } = useRoom()
+  const { run, error, busy } = useAction()
+  const [closing, setClosing] = useState(false)
+  const poll = room.poll
+  if (!poll) return <Pending refresh={refresh} />
+  const remaining = Date.parse(poll.votingDeadline) - now
+  const total = poll.options.reduce((a, b) => a + b.votes, 0)
+  const best = Math.max(...poll.options.map((o) => o.votes))
+  const leaders = poll.options.filter((o) => o.votes === best)
+  const endpoint = '/polls/' + poll.id
+  function close(optionId?: string) {
+    void run(async () => {
+      await request(endpoint + '/close', 'POST', optionId ? { mode: 'HOST_CHOICE', optionId } : { mode: 'RANDOM' })
+      refresh()
+      setClosing(false)
+    })
+  }
+  return (
+    <section className="panel stack">
+      <div className="spread">
+        <h2>Bình chọn quán</h2>
+        <strong className="tag">{countdown(remaining)}</strong>
+      </div>
+      <p className="muted">{total} phiếu · Bạn có thể đổi lựa chọn trước khi hết giờ.</p>
+      {poll.options.map((o) => (
+        <div className="stack compact" key={o.id}>
+          <button
+            className="vote"
+            aria-pressed={poll.myVote === o.id}
+            disabled={busy || remaining <= 0}
+            onClick={() =>
+              run(async () => {
+                await request(endpoint + '/vote', 'PUT', { optionId: o.id })
+                refresh()
+              })
+            }
+          >
+            <span className="spread">
+              <strong>{o.restaurantName}</strong>
+              <span className="row">
+                {poll.myVote === o.id && <Check size={18} />} {o.votes} phiếu
+              </span>
+            </span>
+            <progress value={o.votes} max={total || 1} />
+          </button>
+          <MenuLink href={o.deepLink} />
+        </div>
+      ))}
+      {!closing && <ErrorNote error={error} />}
+      {room.me.isHost && (
+        <button className="button primary" disabled={busy || remaining <= 0} onClick={() => setClosing(true)}>
+          Chốt bình chọn
+        </button>
+      )}
+      <Link href={base + '/decision'} className="text-link">
+        <Dices /> Quay món gợi ý
+      </Link>
+      {closing && (
+        <Dialog title="Chốt bình chọn?" close={() => setClosing(false)}>
+          {leaders.length > 1 ? (
+            <>
+              <p>Các quán sau đang hòa. Bạn chọn quán hoặc để LunchSync bốc thăm.</p>
+              {leaders.map((o) => (
+                <button key={o.id} disabled={busy} className="button soft" onClick={() => close(o.id)}>
+                  {o.restaurantName}
+                </button>
+              ))}
+            </>
+          ) : (
+            <p>Quán dẫn đầu là {leaders[0]?.restaurantName}.</p>
+          )}
+          <button className="button primary" disabled={busy} onClick={() => close()}>
+            {leaders.length > 1 ? 'Bốc thăm' : 'Chốt và mở đặt món'}
+          </button>
+          <ErrorNote error={error} />
+        </Dialog>
+      )}
+    </section>
+  )
+}

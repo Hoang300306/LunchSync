@@ -1,0 +1,47 @@
+name: lunchsync
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: lunchsync
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: lunchsync
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - lunchsync-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lunchsync -d lunchsync"]
+      interval: 4s
+      timeout: 4s
+      retries: 25
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
+      target: backend
+    environment:
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://lunchsync:${POSTGRES_PASSWORD}@db:5432/lunchsync
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      REMINDER_MINUTES: ${REMINDER_MINUTES:-30}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
+      target: frontend
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  lunchsync-db:
