@@ -2,7 +2,7 @@
 
 Cả nhóm bình chọn quán, ghi món và theo dõi tiền ăn trong cùng một phòng. Chủ phòng nhập hóa đơn thực tế, từng người xem khoản của mình và báo đã chuyển. Chủ phòng kiểm tra tiền về rồi xác nhận.
 
-[Thử ngay với hai cửa sổ](docs/DEMO.md) · [Hướng dẫn cài đặt](docs/RUNBOOK.md) · [Kiến trúc](ARCHITECTURE.md) · [Kiểm thử tự động](https://github.com/Hoang300306/LunchSync/actions)
+[Thử ngay (2 cửa sổ hoặc điện thoại qua QR)](docs/DEMO.md) · [Hướng dẫn cài đặt](docs/RUNBOOK.md) · [Kiến trúc](ARCHITECTURE.md) · [Kiểm thử tự động](https://github.com/Hoang300306/LunchSync/actions)
 
 ![Trang chủ LunchSync với nút tạo phòng và ô nhập mã phòng](docs/demo/home.png)
 
@@ -20,7 +20,7 @@ Khi ứng dụng sẵn sàng, mở [http://localhost:8080/](http://localhost:808
 
 **Nếu dùng Node.js 24** · Chạy `Start-LunchSync.cmd` trên Windows hoặc làm theo [hướng dẫn đa nền tảng](docs/RUNBOOK.md). Bản này dùng [http://127.0.0.1:3000/](http://127.0.0.1:3000/) và có dữ liệu riêng.
 
-Mỗi người tự cài sẽ có một máy chủ riêng. Để cùng thử một phòng, dùng hai hồ sơ trình duyệt trên cùng máy hoặc truy cập chung một máy chủ có HTTPS. Kho GitHub này cung cấp mã nguồn, ảnh và kịch bản thử. Tệp `index.html` ở thư mục gốc là tài liệu thiết kế.
+Mỗi người tự cài sẽ có một máy chủ riêng. Để thử hai người trên cùng máy, dùng hai hồ sơ trình duyệt. Để người khác dùng điện thoại (kể cả 4G) quét mã QR mời vào phòng miễn phí mà không cần thuê server, làm theo [hướng dẫn mở link tạm bằng Cloudflare Tunnel](docs/DEMO.md#chạy-demo-với-điện-thoại-thật-cloudflare-tunnel-miễn-phí). Kho GitHub này cung cấp mã nguồn, ảnh và kịch bản thử. Tệp `index.html` ở thư mục gốc là tài liệu thiết kế.
 
 ## Một bữa trưa mẫu
 
