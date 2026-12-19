@@ -99,6 +99,10 @@ export function Decision() {
       try {
         if (!chosen.length) throw new Error('Chọn ít nhất một nhóm món để quay.')
         const rolled = await request<Dish>(base + '/roll', 'POST', { categories: chosen })
+        // Never show a dish outside the ticked categories, e.g. against an older API process.
+        if (!chosen.includes(rolled.category)) {
+          throw new Error('Món nhận được không thuộc nhóm đã chọn. Hãy khởi động lại máy chủ rồi thử lại.')
+        }
         refresh()
         if (prefersReducedMotion() || pool.length < 2) {
           voice.current?.reveal()

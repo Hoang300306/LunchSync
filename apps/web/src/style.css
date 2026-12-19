@@ -600,21 +600,22 @@ input::file-selector-button {
   width: 17px;
   height: 17px;
 }
-/* Dish categories as a multi-select checkbox list. */
+/* Dish categories as a multi-select checkbox list inside one rounded box. */
 .category-filter {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
   margin: 0;
-  padding: 0;
-  border: 0;
+  padding: 8px 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #f4f8f1;
 }
 .category-filter legend {
-  margin-bottom: 8px;
-  padding: 0;
+  padding: 0 8px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink);
 }
 .category-list {
