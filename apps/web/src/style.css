@@ -606,16 +606,26 @@ input::file-selector-button {
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  margin: 0;
-  padding: 8px 16px 14px;
+  padding: 12px 16px 14px;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: #f4f8f1;
 }
-.category-filter legend {
-  padding: 0 8px;
+.category-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.category-title {
   font-size: 14px;
   font-weight: 700;
+  color: var(--ink);
+}
+.category-head .checkbox {
+  min-height: 0;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--ink);
 }
 .category-list {

@@ -127,12 +127,16 @@ export function Decision() {
   return (
     <section className="panel stack">
       <h2>Quay món</h2>
-      <fieldset className="category-filter">
-        <legend>Nhóm món</legend>
-        <label className="checkbox">
-          <input type="checkbox" checked={allChecked} onChange={toggleAll} />
-          Tất cả
-        </label>
+      <div className="category-filter" role="group" aria-labelledby="category-filter-title">
+        <div className="category-head">
+          <span className="category-title" id="category-filter-title">
+            Nhóm món
+          </span>
+          <label className="checkbox">
+            <input type="checkbox" checked={allChecked} onChange={toggleAll} />
+            Tất cả
+          </label>
+        </div>
         <div className="category-list">
           {categories.map((name) => (
             <div className="category-row" key={name}>
@@ -148,7 +152,7 @@ export function Decision() {
             </div>
           ))}
         </div>
-      </fieldset>
+      </div>
       {categories.length > 0 && !selected.length && (
         <p className="muted" role="status">
           Chọn ít nhất một nhóm món để quay.
