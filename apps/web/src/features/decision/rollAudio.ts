@@ -1,8 +1,9 @@
 import revealUrl from './sounds/reveal.mp3'
 import tickUrl from './sounds/tick.wav'
 
-// Sound for the dish roll. The tick and the reveal chime are cut from the team's reference
-// recording (sounds/tick.wav, sounds/reveal.mp3). If a sample cannot be decoded, a small
+// Sound for the dish roll. Both samples come from the team's reference recording:
+// sounds/tick.wav is one item's four-tick flutter (the reel plays it per tile) and
+// sounds/reveal.mp3 is the item-revealed chime. If a sample cannot be decoded, a small
 // Web Audio synthesiser with the same rhythm takes over instead.
 export interface RollVoice {
   tick(): void
@@ -129,7 +130,10 @@ export function openRollVoice(enabled: boolean): RollVoice | null {
     tick() {
       if (closed) return
       const buffer = owner.buffers.tick
-      if (buffer) play(buffer, 0.5 + Math.random() * 0.16, 0.95 + Math.random() * 0.1)
+      // 0.33–0.38 keeps the tick at the recording's own level relative to the reveal chime,
+      // and the tiny playback-rate spread avoids an identical, machine-gun repeat without
+      // shifting the pitch away from the source.
+      if (buffer) play(buffer, 0.33 + Math.random() * 0.05, 0.99 + Math.random() * 0.02)
       else synthTick(ctx, master, noise)
     },
     reveal() {

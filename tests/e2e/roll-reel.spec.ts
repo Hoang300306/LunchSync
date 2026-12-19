@@ -66,7 +66,7 @@ test('Rolling a dish plays the reel, can be skipped and lands on the server pick
     await ctx.close()
     return result
   }, urls)
-  expect(durations).toContain(0.05)
+  expect(durations).toContain(0.15)
   expect(durations).toContain(4.12)
   expect(errors).toEqual([])
 })

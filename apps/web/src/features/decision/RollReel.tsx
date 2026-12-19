@@ -10,6 +10,9 @@ const STRIDE = TILE_WIDTH + TILE_GAP
 const TILE_COUNT = 56
 const WINNER_INDEX = 44
 const RESULT_HOLD_MS = 1200
+// Each tile plays a four-tick flutter (~146 ms). Capping the trigger rate at 120 ms keeps the
+// fast part near the reference recording's ~33 ticks per second instead of stacking up.
+const MIN_TICK_GAP_MS = 120
 
 const EMOJI: Record<string, string> = {
   Cơm: '🍚',
@@ -112,7 +115,7 @@ export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone }: 
       const tile = Math.floor((center - x) / STRIDE)
       if (tile !== lastTile) {
         lastTile = tile
-        if (tile >= 0 && tile < TILE_COUNT && now - lastTick > 24) {
+        if (tile >= 0 && tile < TILE_COUNT && now - lastTick >= MIN_TICK_GAP_MS) {
           lastTick = now
           voice?.tick()
         }
