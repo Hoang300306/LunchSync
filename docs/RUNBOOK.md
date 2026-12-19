@@ -11,7 +11,7 @@ pnpm start
 ```
 
 - Sau khi có dòng thông báo sẵn sàng, mở [http://127.0.0.1:3000/](http://127.0.0.1:3000/). Kiểm tra API tại [health](http://127.0.0.1:3000/api/health). Lần khởi động đầu cần tạo cơ sở dữ liệu. Nếu địa chỉ đang hoạt động, chỉ cần mở lại trình duyệt.
-- Tệp CMD dùng bản build sẵn nếu có. Để phát triển, chạy `pnpm dev` và mở [http://localhost:5173/](http://localhost:5173/). Sau khi thay đổi `packages/contracts`, chạy `pnpm contracts` và khởi động lại API.
+- Tệp CMD dùng bản build sẵn nếu còn mới; khi mã nguồn mới hơn `dist` (hoặc chưa có build), CMD tự chạy `pnpm build` trước khi khởi động. Để phát triển, chạy `pnpm dev` và mở [http://localhost:5173/](http://localhost:5173/). Sau khi thay đổi `packages/contracts`, chạy `pnpm contracts` và khởi động lại API.
 - Không cấu hình `DATABASE_URL` thì API dùng PostgreSQL nhúng qua PGlite, lưu tại `.data/lunchsync`. Chỉ chạy một API trên một thư mục PGlite. Đặt `PGLITE_DIR` thành một thư mục mới để thử với dữ liệu riêng. Chỉ dùng `memory://` nếu chấp nhận mất dữ liệu khi dừng.
 - Mỗi hồ sơ trình duyệt có danh tính riêng qua cookie. Mở một cửa sổ thường và một cửa sổ ẩn danh để mô phỏng hai người. Các tab cùng hồ sơ chia sẻ danh tính. Xóa cookie có thể làm mất quyền truy cập phòng cũ.
 - Mã QR mời chứa URL đang dùng. Địa chỉ loopback trên máy tính chỉ dùng thử trên máy đó. Muốn mời từ điện thoại, dùng môi trường HTTPS mà các thiết bị đều truy cập được.
