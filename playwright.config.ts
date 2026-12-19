@@ -14,6 +14,8 @@ export default defineConfig({
   use: {
     baseURL: dockerPort ? `http://localhost:${dockerPort}` : 'http://127.0.0.1:3199',
     channel: process.env.PW_CHANNEL || undefined,
+    // Main flows stay fast and deterministic; roll-reel.spec.ts opts back into the animation.
+    reducedMotion: 'reduce',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

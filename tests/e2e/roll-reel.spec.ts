@@ -1,0 +1,50 @@
+import { test, expect } from '@playwright/test'
+
+// The default config emulates reduced motion; this file exercises the full reel and its sound toggle.
+test.use({ reducedMotion: 'no-preference' })
+
+test('Rolling a dish plays the reel, can be skipped and lands on the server pick', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto('/')
+  const created = await (
+    await page.request.post('/api/rooms', {
+      data: {
+        displayName: 'Minh',
+        name: 'Bữa trưa quay món',
+        cutOffTime: new Date(Date.now() + 3600_000).toISOString(),
+      },
+    })
+  ).json()
+  const id: string = created.id
+  expect((await page.request.post('/api/rooms/' + id + '/open', { data: {} })).ok()).toBeTruthy()
+
+  await page.goto('/rooms/' + id + '/decision')
+  const soundOn = page.getByRole('button', { name: 'Tắt tiếng khi quay' })
+  await expect(soundOn).toBeVisible()
+  await soundOn.click()
+  const soundOff = page.getByRole('button', { name: 'Bật tiếng khi quay' })
+  await expect(soundOff).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('lunchsync:roll-sound'))).toBe('off')
+  await soundOff.click()
+  await expect(soundOn).toBeVisible()
+
+  await page.getByRole('button', { name: 'Quay ngay' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Quay món' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('Đang quay…')
+  await expect(dialog.locator('.reel-tile')).toHaveCount(56)
+  // The panel already knows the pick, so its label changed to "Quay lại" and stays locked during the reel.
+  await expect(page.getByRole('button', { name: 'Quay lại' })).toBeDisabled()
+
+  // Clicking the backdrop skips straight to the result.
+  await dialog.click({ position: { x: 20, y: 20 } })
+  await expect(dialog).toContainText('Kết quả quay')
+  await expect(dialog.locator('.reel-tile.winner')).toHaveCount(1)
+  const winner = (await dialog.locator('.reel-tile.winner strong').innerText()).trim()
+  await expect(dialog).toBeHidden({ timeout: 5000 })
+
+  await expect(page.getByRole('heading', { name: winner })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Chọn / })).toBeVisible()
+  expect(errors).toEqual([])
+})

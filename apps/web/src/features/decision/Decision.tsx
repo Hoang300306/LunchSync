@@ -1,17 +1,85 @@
-import { useState, type FormEvent } from 'react'
-import { Check, Dices, Plus, Trash2, Vote } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Check, Dices, Plus, Trash2, Vote, Volume2, VolumeX } from 'lucide-react'
 import type { Dish, Favorite } from '@lunchsync/contracts'
 import { request, useAction, useResource } from '../../shared/api/client'
 import { useRoom } from '../../shared/realtime/room'
 import { Dialog, ErrorNote, MenuLink, Pending, countdown, localInput } from '../../shared/ui/controls'
 import { Link, navigate } from '../../shared/ui/navigation'
+import { RollReel } from './RollReel'
+import { openRollVoice, type RollVoice } from './rollAudio'
+
+const SOUND_KEY = 'lunchsync:roll-sound'
+
+function soundPreference() {
+  try {
+    return localStorage.getItem(SOUND_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+function prefersReducedMotion() {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+}
 
 export function Decision() {
   const { room, base, refresh } = useRoom()
   const dishes = useResource<Dish[]>('/dishes')
   const [category, setCategory] = useState('')
+  const [soundOn, setSoundOn] = useState(soundPreference)
+  const [reel, setReel] = useState<{ dish: Dish; pool: Dish[] } | null>(null)
+  const voice = useRef<RollVoice | null>(null)
   const { run, error, busy } = useAction()
   const dish = room.rolledDish
+
+  useEffect(() => () => voice.current?.close(), [])
+
+  const closeVoice = useCallback((delay = 0) => {
+    const current = voice.current
+    if (!current) return
+    voice.current = null
+    if (delay > 0) window.setTimeout(() => current.close(), delay)
+    else current.close()
+  }, [])
+
+  const finishReel = useCallback(() => {
+    closeVoice()
+    setReel(null)
+  }, [closeVoice])
+
+  function toggleSound() {
+    const next = !soundOn
+    setSoundOn(next)
+    try {
+      localStorage.setItem(SOUND_KEY, next ? 'on' : 'off')
+    } catch {
+      // Private browsing can block storage; the choice then lasts until reload.
+    }
+    voice.current?.setEnabled(next)
+  }
+
+  function roll() {
+    if (busy || reel) return
+    // Open the audio context inside the click handler so browsers allow the sound.
+    closeVoice()
+    voice.current = openRollVoice(soundOn)
+    const pool = (dishes.data ?? []).filter((item) => !category || item.category === category)
+    void run(async () => {
+      try {
+        const rolled = await request<Dish>(base + '/roll', 'POST', category ? { category } : {})
+        refresh()
+        if (prefersReducedMotion() || pool.length < 2) {
+          voice.current?.reveal()
+          closeVoice(700)
+          return
+        }
+        setReel({ dish: rolled, pool })
+      } catch (rollError) {
+        closeVoice()
+        throw rollError
+      }
+    })
+  }
   return (
     <section className="panel stack">
       <h2>Quay món</h2>
@@ -30,18 +98,20 @@ export function Decision() {
         <h2>{dish?.name ?? 'Hôm nay ăn gì?'}</h2>
         {dish && <p>Kết quả mới nhất của nhóm</p>}
       </div>
-      <button
-        className="button primary"
-        disabled={busy}
-        onClick={() =>
-          run(async () => {
-            await request(base + '/roll', 'POST', category ? { category } : {})
-            refresh()
-          })
-        }
-      >
-        {dish ? 'Quay lại' : 'Quay ngay'}
-      </button>
+      <div className="row">
+        <button className="button primary grow" disabled={busy || !!reel} onClick={roll}>
+          {dish ? 'Quay lại' : 'Quay ngay'}
+        </button>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={soundOn ? 'Tắt tiếng khi quay' : 'Bật tiếng khi quay'}
+          aria-pressed={soundOn}
+          onClick={toggleSound}
+        >
+          {soundOn ? <Volume2 /> : <VolumeX />}
+        </button>
+      </div>
       {dish && room.me.isHost && !room.poll && (
         <button
           className="button soft"
@@ -63,6 +133,16 @@ export function Decision() {
         </Link>
       )}
       <ErrorNote error={error} />
+      {reel && (
+        <RollReel
+          dish={reel.dish}
+          pool={reel.pool}
+          voice={voice.current}
+          soundOn={soundOn}
+          onToggleSound={toggleSound}
+          onDone={finishReel}
+        />
+      )}
     </section>
   )
 }
