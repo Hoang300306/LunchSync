@@ -319,21 +319,38 @@ function plan(ctx: CanvasRenderingContext2D, ops: Op[], room: Room, items: Order
   bill.shares.forEach((share, index) => {
     const top = sharesTop + 4 + index * (memberRowH + 1)
     const baseY = baselineOf(top + 14, 17)
-    const name = room.participants.find((p) => p.id === share.participantId)?.displayName || 'Thành viên'
+    const member = room.participants.find((p) => p.id === share.participantId)
     const amount = dong(BigInt(share.amountDue))
     const amountW = textWidth(ctx, amount, 600, 17)
+    const nameX = PAD + 28
+    // The Host is marked so the group can see which share carries the rounding remainder.
+    const tagText = 'Chủ phòng'
+    const tagH = 3 + lineHeight(13) + 3
+    const tagW = member?.isHost ? textWidth(ctx, tagText, 700, 13) + 18 : 0
+    const nameLimit = INNER - 56 - amountW - 24 - (tagW ? tagW + 8 : 0)
+    setFont(ctx, 400, 17)
+    const name = fit(ctx, member?.displayName || 'Thành viên', nameLimit)
     ops.push({
       kind: 'label',
-      label: {
-        text: name,
-        x: PAD + 28,
-        y: baseY,
-        size: 17,
-        weight: 400,
-        color: C.ink,
-        maxWidth: INNER - 56 - amountW - 24,
-      },
+      label: { text: name, x: nameX, y: baseY, size: 17, weight: 400, color: C.ink, maxWidth: nameLimit },
     })
+    if (tagW) {
+      const tagX = nameX + ctx.measureText(name).width + 8
+      const tagTop = top + 14 + (lineHeight(17) - tagH) / 2
+      ops.push({ kind: 'box', x: tagX, y: tagTop, w: tagW, h: tagH, r: 8, fill: C.tint })
+      ops.push({
+        kind: 'label',
+        label: {
+          text: tagText,
+          x: tagX + tagW / 2,
+          y: tagTop + 3 + lineHeight(13) * 0.75,
+          size: 13,
+          weight: 700,
+          color: C.brand,
+          align: 'center',
+        },
+      })
+    }
     ops.push({
       kind: 'label',
       label: { text: amount, x: WIDTH - PAD - 28, y: baseY, size: 17, weight: 600, color: C.ink, align: 'right' },
