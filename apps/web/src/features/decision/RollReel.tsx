@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Bike, MapPin, ShoppingBag, Volume2, VolumeX } from 'lucide-react'
 import type { Dish } from '@lunchsync/contracts'
-import { dishLinks } from './dishLinks'
+import { dishLinks, saveShopeeArea, savedShopeeArea, shopeeFoodLink } from './dishLinks'
+import { shopeeAreas } from './shopeeAreas'
 import type { RollVoice } from './rollAudio'
 
 // Reel geometry must match the .reel-tile rules in style.css.
@@ -47,6 +48,8 @@ export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone, ca
   const landedRef = useRef(false)
   const settleRef = useRef<() => void>(() => {})
   const [landed, setLanded] = useState(false)
+  const [shopeeOpen, setShopeeOpen] = useState(false)
+  const [area, setArea] = useState(savedShopeeArea)
   const winnerIndex = useMemo(() => WINNER_FIRST + Math.floor(Math.random() * WINNER_CHOICES), [])
 
   const finish = useCallback(() => {
@@ -177,10 +180,50 @@ export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone, ca
               <a className="button soft reel-link" href={links.grabFood} target="_blank" rel="noreferrer">
                 <Bike /> GrabFood
               </a>
-              <a className="button soft reel-link" href={links.shopeeFood} target="_blank" rel="noreferrer">
+              <button
+                type="button"
+                className="button soft reel-link"
+                aria-expanded={shopeeOpen}
+                onClick={() => setShopeeOpen((open) => !open)}
+              >
                 <ShoppingBag /> ShopeeFood
-              </a>
+              </button>
             </div>
+            {shopeeOpen && (
+              <div className="reel-area">
+                <label>
+                  Khu vực giao hàng ShopeeFood
+                  <select
+                    value={area}
+                    onChange={(event) => {
+                      setArea(event.target.value)
+                      saveShopeeArea(event.target.value)
+                    }}
+                  >
+                    <option value="">Chọn khu vực</option>
+                    {shopeeAreas.map((item) => (
+                      <option key={item.slug} value={item.slug}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {area ? (
+                  <a
+                    className="button primary reel-link"
+                    href={shopeeFoodLink(dish.name, area)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Tìm trên ShopeeFood
+                  </a>
+                ) : (
+                  <button type="button" className="button primary reel-link" disabled>
+                    Tìm trên ShopeeFood
+                  </button>
+                )}
+              </div>
+            )}
             <div className="row">
               {canAccept && onAccept && (
                 <button

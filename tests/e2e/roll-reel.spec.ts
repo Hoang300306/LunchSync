@@ -59,10 +59,16 @@ test('Rolling a dish plays the reel, can be skipped and lands on the server pick
   expect(grab.searchParams.get('search')).toBe(winner)
   expect(grab.searchParams.get('searchParameter')).toBe(winner)
   expect(grab.searchParams.get('support-deeplink')).toBe('true')
-  await expect(dialog.getByRole('link', { name: /ShopeeFood/ })).toHaveAttribute(
-    'href',
-    'https://shopeefood.vn/tim-kiem/' + encodeURIComponent(winner),
-  )
+  // ShopeeFood needs a delivery area: the button reveals a chooser, then the direct link appears.
+  await dialog.getByRole('button', { name: 'ShopeeFood', exact: true }).click()
+  const areaSelect = dialog.getByLabel('Khu vực giao hàng ShopeeFood')
+  await expect(areaSelect).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Tìm trên ShopeeFood' })).toBeDisabled()
+  await areaSelect.selectOption('ha-noi')
+  const shopee = new URL((await dialog.getByRole('link', { name: 'Tìm trên ShopeeFood' }).getAttribute('href'))!)
+  expect(shopee.origin + shopee.pathname).toBe('https://shopeefood.vn/ha-noi/danh-sach-dia-diem-giao-tan-noi')
+  expect(shopee.searchParams.get('q')).toBe(winner)
+  expect(await page.evaluate(() => localStorage.getItem('lunchsync:shopee-area'))).toBe('ha-noi')
 
   await dialog.getByRole('button', { name: 'Đóng' }).click()
   await expect(dialog).toBeHidden()
