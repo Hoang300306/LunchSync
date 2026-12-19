@@ -5,7 +5,11 @@ test.use({ reducedMotion: 'no-preference' })
 
 test('Rolling a dish plays the reel, can be skipped and lands on the server pick', async ({ page }) => {
   const errors: string[] = []
+  const audio: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
+  page.on('response', (response) => {
+    if (response.status() === 200 && /\.(wav|mp3)(\?|$)/i.test(response.url())) audio.push(response.url())
+  })
   await page.goto('/')
   const created = await (
     await page.request.post('/api/rooms', {
@@ -46,5 +50,23 @@ test('Rolling a dish plays the reel, can be skipped and lands on the server pick
 
   await expect(page.getByRole('heading', { name: winner })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Chọn / })).toBeVisible()
+
+  // Both sound samples are fetched and decode cleanly in the browser.
+  const urls = [...new Set(audio)]
+  expect(urls.some((url) => /\.wav$/i.test(url))).toBeTruthy()
+  expect(urls.some((url) => /\.mp3$/i.test(url))).toBeTruthy()
+  const durations = await page.evaluate(async (list) => {
+    const ctx = new AudioContext()
+    const result: number[] = []
+    for (const url of list) {
+      const bytes = await (await fetch(url)).arrayBuffer()
+      const buffer = await ctx.decodeAudioData(bytes)
+      result.push(Math.round(buffer.duration * 100) / 100)
+    }
+    await ctx.close()
+    return result
+  }, urls)
+  expect(durations).toContain(0.05)
+  expect(durations).toContain(4.12)
   expect(errors).toEqual([])
 })

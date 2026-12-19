@@ -9,6 +9,8 @@ import { RollReel } from './RollReel'
 import { openRollVoice, type RollVoice } from './rollAudio'
 
 const SOUND_KEY = 'lunchsync:roll-sound'
+// The reveal sample runs for about 4.1 s; let its tail finish after the overlay closes.
+const REVEAL_TAIL_MS = 4400
 
 function soundPreference() {
   try {
@@ -34,18 +36,26 @@ export function Decision() {
 
   useEffect(() => () => voice.current?.close(), [])
 
-  const closeVoice = useCallback((delay = 0) => {
+  const releaseVoice = useCallback((tailMs = 0) => {
     const current = voice.current
     if (!current) return
-    voice.current = null
-    if (delay > 0) window.setTimeout(() => current.close(), delay)
-    else current.close()
+    if (tailMs <= 0) {
+      voice.current = null
+      current.close()
+      return
+    }
+    window.setTimeout(() => {
+      if (voice.current === current) {
+        voice.current = null
+        current.close()
+      }
+    }, tailMs)
   }, [])
 
   const finishReel = useCallback(() => {
-    closeVoice()
     setReel(null)
-  }, [closeVoice])
+    releaseVoice(REVEAL_TAIL_MS)
+  }, [releaseVoice])
 
   function toggleSound() {
     const next = !soundOn
@@ -61,7 +71,7 @@ export function Decision() {
   function roll() {
     if (busy || reel) return
     // Open the audio context inside the click handler so browsers allow the sound.
-    closeVoice()
+    releaseVoice()
     voice.current = openRollVoice(soundOn)
     const pool = (dishes.data ?? []).filter((item) => !category || item.category === category)
     void run(async () => {
@@ -70,12 +80,12 @@ export function Decision() {
         refresh()
         if (prefersReducedMotion() || pool.length < 2) {
           voice.current?.reveal()
-          closeVoice(700)
+          releaseVoice(REVEAL_TAIL_MS)
           return
         }
         setReel({ dish: rolled, pool })
       } catch (rollError) {
-        closeVoice()
+        releaseVoice()
         throw rollError
       }
     })
