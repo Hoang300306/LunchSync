@@ -41,15 +41,33 @@ test('Rolling a dish plays the reel, can be skipped and lands on the server pick
   // The panel already knows the pick, so its label changed to "Quay lại" and stays locked during the reel.
   await expect(page.getByRole('button', { name: 'Quay lại' })).toBeDisabled()
 
-  // Clicking the backdrop skips straight to the result.
+  // Clicking the backdrop skips straight to the result popup.
   await dialog.click({ position: { x: 20, y: 20 } })
-  await expect(dialog).toContainText('Kết quả quay')
+  await expect(dialog).toContainText('Món nhóm vừa quay')
   await expect(dialog.locator('.reel-tile.winner')).toHaveCount(1)
   const winner = (await dialog.locator('.reel-tile.winner strong').innerText()).trim()
-  await expect(dialog).toBeHidden({ timeout: 5000 })
+  await expect(dialog.getByRole('heading', { name: winner })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Chọn ' + winner })).toBeVisible()
 
+  // The popup links to Maps, GrabFood and ShopeeFood searches for the rolled dish.
+  await expect(dialog.getByRole('link', { name: /Google Maps/ })).toHaveAttribute(
+    'href',
+    'https://www.google.com/maps/search/' + encodeURIComponent(winner + ' gần đây'),
+  )
+  const grab = new URL((await dialog.getByRole('link', { name: /GrabFood/ }).getAttribute('href'))!)
+  expect(grab.origin + grab.pathname).toBe('https://food.grab.com/vn/vi/restaurants')
+  expect(grab.searchParams.get('search')).toBe(winner)
+  expect(grab.searchParams.get('searchParameter')).toBe(winner)
+  expect(grab.searchParams.get('support-deeplink')).toBe('true')
+  await expect(dialog.getByRole('link', { name: /ShopeeFood/ })).toHaveAttribute(
+    'href',
+    'https://shopeefood.vn/tim-kiem/' + encodeURIComponent(winner),
+  )
+
+  await dialog.getByRole('button', { name: 'Đóng' }).click()
+  await expect(dialog).toBeHidden()
   await expect(page.getByRole('heading', { name: winner })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Chọn / })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Chọn ' + winner })).toBeVisible()
 
   // Both sound samples are fetched and decode cleanly in the browser.
   const urls = [...new Set(audio)]

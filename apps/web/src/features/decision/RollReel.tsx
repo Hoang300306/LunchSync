@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Volume2, VolumeX } from 'lucide-react'
+import { Bike, MapPin, ShoppingBag, Volume2, VolumeX } from 'lucide-react'
 import type { Dish } from '@lunchsync/contracts'
+import { dishLinks } from './dishLinks'
 import type { RollVoice } from './rollAudio'
 
 // Reel geometry must match the .reel-tile rules in style.css.
@@ -8,11 +9,16 @@ const TILE_WIDTH = 124
 const TILE_GAP = 10
 const STRIDE = TILE_WIDTH + TILE_GAP
 const TILE_COUNT = 56
-const WINNER_INDEX = 44
-const RESULT_HOLD_MS = 1200
-// Each tile plays a four-tick flutter (~146 ms). Capping the trigger rate at 120 ms keeps the
-// fast part near the reference recording's ~33 ticks per second instead of stacking up.
-const MIN_TICK_GAP_MS = 120
+const WINNER_FIRST = 34
+const WINNER_CHOICES = 11
+// Timing copied from the CS2 case-opening profile used by the reference project: progress is
+// 1 - (1 - p)^friction, so the reel starts near 16 tiles/s and then crawls for a long tail.
+const MIN_DURATION_MS = 6000
+const DURATION_SPREAD_MS = 1400
+const MIN_FRICTION = 2.7
+const FRICTION_SPREAD = 0.6
+// One tick burst is ~146 ms; the guard only stops duplicate triggers on very fast crossings.
+const MIN_TICK_GAP_MS = 35
 
 const EMOJI: Record<string, string> = {
   Cơm: '🍚',
@@ -23,31 +29,6 @@ const EMOJI: Record<string, string> = {
   'Đồ uống': '🧋',
 }
 
-// Cubic bezier evaluator for the fast-start, long-tail deceleration of a case-opening reel.
-function curve(x1: number, y1: number, x2: number, y2: number) {
-  const cx = 3 * x1
-  const bx = 3 * (x2 - x1) - cx
-  const ax = 1 - cx - bx
-  const cy = 3 * y1
-  const by = 3 * (y2 - y1) - cy
-  const ay = 1 - cy - by
-  const sampleX = (t: number) => ((ax * t + bx) * t + cx) * t
-  const sampleY = (t: number) => ((ay * t + by) * t + cy) * t
-  const derivativeX = (t: number) => (3 * ax * t + 2 * bx) * t + cx
-  return (x: number) => {
-    let t = x
-    for (let i = 0; i < 6; i++) {
-      const dx = sampleX(t) - x
-      if (Math.abs(dx) < 1e-5) break
-      const slope = derivativeX(t)
-      if (Math.abs(slope) < 1e-6) break
-      t -= dx / slope
-    }
-    return sampleY(Math.min(1, Math.max(0, t)))
-  }
-}
-const easeOut = curve(0.12, 0.8, 0.2, 1)
-
 interface Props {
   dish: Dish
   pool: Dish[]
@@ -55,15 +36,18 @@ interface Props {
   soundOn: boolean
   onToggleSound: () => void
   onDone: () => void
+  canAccept?: boolean
+  onAccept?: () => void
 }
 
-export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone }: Props) {
+export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone, canAccept, onAccept }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const stripRef = useRef<HTMLDivElement>(null)
   const finishedRef = useRef(false)
   const landedRef = useRef(false)
   const settleRef = useRef<() => void>(() => {})
   const [landed, setLanded] = useState(false)
+  const winnerIndex = useMemo(() => WINNER_FIRST + Math.floor(Math.random() * WINNER_CHOICES), [])
 
   const finish = useCallback(() => {
     if (finishedRef.current) return
@@ -75,9 +59,9 @@ export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone }: 
     const list: Dish[] = []
     const start = Math.floor(Math.random() * pool.length)
     for (let i = 0; i < TILE_COUNT; i++) list.push(pool[(start + i) % pool.length] ?? dish)
-    list[WINNER_INDEX] = dish
+    list[winnerIndex] = dish
     return list
-  }, [dish, pool])
+  }, [dish, pool, winnerIndex])
 
   useEffect(() => {
     const viewport = viewportRef.current
@@ -85,10 +69,10 @@ export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone }: 
     if (!viewport || !strip) return
     const center = viewport.clientWidth / 2
     const jitter = (Math.random() * 2 - 1) * (TILE_WIDTH / 2 - 26)
-    const target = center - jitter - (WINNER_INDEX * STRIDE + TILE_WIDTH / 2)
-    const duration = 4300 + Math.random() * 800
+    const target = center - jitter - (winnerIndex * STRIDE + TILE_WIDTH / 2)
+    const duration = MIN_DURATION_MS + Math.random() * DURATION_SPREAD_MS
+    const friction = MIN_FRICTION + Math.random() * FRICTION_SPREAD
     let frame = 0
-    let timer = 0
     let lastTile = -1
     let lastTick = 0
     let stopped = false
@@ -103,14 +87,13 @@ export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone }: 
       landedRef.current = true
       setLanded(true)
       voice?.reveal()
-      timer = window.setTimeout(finish, RESULT_HOLD_MS)
     }
     settleRef.current = reveal
     place(0)
     const started = performance.now()
     const step = (now: number) => {
       const progress = Math.min(1, (now - started) / duration)
-      const x = target * easeOut(progress)
+      const x = target * (1 - Math.pow(1 - progress, friction))
       place(x)
       const tile = Math.floor((center - x) / STRIDE)
       if (tile !== lastTile) {
@@ -127,9 +110,8 @@ export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone }: 
     return () => {
       stopped = true
       cancelAnimationFrame(frame)
-      window.clearTimeout(timer)
     }
-  }, [voice, finish])
+  }, [voice, finish, winnerIndex])
 
   const skip = useCallback(() => {
     if (landedRef.current) finish()
@@ -144,11 +126,17 @@ export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone }: 
     return () => window.removeEventListener('keydown', onKey)
   }, [skip])
 
+  const links = dishLinks(dish.name)
+
   return (
     <div className="reel-overlay" role="dialog" aria-modal="true" aria-label="Quay món" onClick={skip}>
-      <div className="reel-card">
+      <div className="reel-card" onClick={landed ? (event) => event.stopPropagation() : undefined}>
         <div className="spread">
-          <h2>{landed ? 'Kết quả quay' : 'Đang quay…'}</h2>
+          <div>
+            {landed && <span className="reel-kicker">Món nhóm vừa quay</span>}
+            <h2>{landed ? dish.name : 'Đang quay…'}</h2>
+            {landed && <small className="reel-category">{dish.category}</small>}
+          </div>
           <button
             type="button"
             className="icon-button"
@@ -165,7 +153,7 @@ export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone }: 
         <div className="reel-viewport" ref={viewportRef}>
           <div className="reel-strip" ref={stripRef}>
             {tiles.map((item, index) => (
-              <div key={index} className={'reel-tile' + (landed && index === WINNER_INDEX ? ' winner' : '')}>
+              <div key={index} className={'reel-tile' + (landed && index === winnerIndex ? ' winner' : '')}>
                 <span className="reel-emoji" aria-hidden="true">
                   {EMOJI[item.category] ?? '🍽️'}
                 </span>
@@ -176,9 +164,44 @@ export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone }: 
           </div>
           <span className={'reel-marker' + (landed ? ' done' : '')} aria-hidden="true" />
         </div>
-        <p className="reel-hint" role="status" aria-live="polite">
-          {landed ? dish.name + ' · ' + dish.category : 'Bấm vào bất kỳ đâu để bỏ qua'}
+        <p className="sr-only" role="status" aria-live="polite">
+          {landed ? 'Kết quả: ' + dish.name + ', nhóm ' + dish.category : 'Đang quay món'}
         </p>
+        {landed ? (
+          <>
+            <div className="reel-links">
+              <span className="muted">Tìm quán:</span>
+              <a className="button soft reel-link" href={links.maps} target="_blank" rel="noreferrer">
+                <MapPin /> Google Maps
+              </a>
+              <a className="button soft reel-link" href={links.grabFood} target="_blank" rel="noreferrer">
+                <Bike /> GrabFood
+              </a>
+              <a className="button soft reel-link" href={links.shopeeFood} target="_blank" rel="noreferrer">
+                <ShoppingBag /> ShopeeFood
+              </a>
+            </div>
+            <div className="row">
+              {canAccept && onAccept && (
+                <button
+                  type="button"
+                  className="button primary grow"
+                  onClick={() => {
+                    onAccept()
+                    finish()
+                  }}
+                >
+                  Chọn {dish.name}
+                </button>
+              )}
+              <button type="button" className="button outline grow" onClick={finish}>
+                Đóng
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="reel-hint">Bấm vào bất kỳ đâu để bỏ qua</p>
+        )}
       </div>
     </div>
   )

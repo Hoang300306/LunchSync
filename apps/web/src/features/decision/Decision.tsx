@@ -90,6 +90,14 @@ export function Decision() {
       }
     })
   }
+
+  function acceptRoll(target: Dish) {
+    void run(async () => {
+      await request(base + '/roll/accept', 'POST', { dishId: target.id })
+      refresh()
+      navigate(base)
+    })
+  }
   return (
     <section className="panel stack">
       <h2>Quay món</h2>
@@ -123,17 +131,7 @@ export function Decision() {
         </button>
       </div>
       {dish && room.me.isHost && !room.poll && (
-        <button
-          className="button soft"
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              await request(base + '/roll/accept', 'POST', { dishId: dish.id })
-              refresh()
-              navigate(base)
-            })
-          }
-        >
+        <button className="button soft" disabled={busy} onClick={() => acceptRoll(dish)}>
           Chọn {dish.name}
         </button>
       )}
@@ -151,6 +149,8 @@ export function Decision() {
           soundOn={soundOn}
           onToggleSound={toggleSound}
           onDone={finishReel}
+          canAccept={room.me.isHost && !room.poll}
+          onAccept={() => acceptRoll(reel.dish)}
         />
       )}
     </section>
