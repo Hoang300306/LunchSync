@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Bike, MapPin, ShoppingBag, Volume2, VolumeX } from 'lucide-react'
 import type { Dish } from '@lunchsync/contracts'
+import { Select } from '../../shared/ui/Select'
+import { dishEmoji } from './dishEmoji'
 import { dishLinks, saveShopeeArea, savedShopeeArea, shopeeFoodLink } from './dishLinks'
 import { shopeeAreas } from './shopeeAreas'
 import type { RollVoice } from './rollAudio'
@@ -20,15 +22,6 @@ const MIN_FRICTION = 2.7
 const FRICTION_SPREAD = 0.6
 // One tick burst is ~146 ms; the guard only stops duplicate triggers on very fast crossings.
 const MIN_TICK_GAP_MS = 35
-
-const EMOJI: Record<string, string> = {
-  Cơm: '🍚',
-  Bún: '🍜',
-  Mì: '🍝',
-  Phở: '🍲',
-  'Bánh mì': '🥖',
-  'Đồ uống': '🧋',
-}
 
 interface Props {
   dish: Dish
@@ -158,7 +151,7 @@ export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone, ca
             {tiles.map((item, index) => (
               <div key={index} className={'reel-tile' + (landed && index === winnerIndex ? ' winner' : '')}>
                 <span className="reel-emoji" aria-hidden="true">
-                  {EMOJI[item.category] ?? '🍽️'}
+                  {dishEmoji(item.category)}
                 </span>
                 <strong>{item.name}</strong>
                 <small>{item.category}</small>
@@ -191,23 +184,16 @@ export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone, ca
             </div>
             {shopeeOpen && (
               <div className="reel-area">
-                <label>
-                  Khu vực giao hàng ShopeeFood
-                  <select
-                    value={area}
-                    onChange={(event) => {
-                      setArea(event.target.value)
-                      saveShopeeArea(event.target.value)
-                    }}
-                  >
-                    <option value="">Chọn khu vực</option>
-                    {shopeeAreas.map((item) => (
-                      <option key={item.slug} value={item.slug}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <Select
+                  label="Khu vực giao hàng ShopeeFood"
+                  options={shopeeAreas.map((item) => ({ value: item.slug, label: item.name }))}
+                  value={area}
+                  placeholder="Chọn khu vực"
+                  onChange={(value) => {
+                    setArea(value)
+                    saveShopeeArea(value)
+                  }}
+                />
                 {area ? (
                   <a
                     className="button primary reel-link"

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, Dices, Plus, Trash2, Vote, Volume2, VolumeX } from 'lucide-react'
 import type { Dish, Favorite } from '@lunchsync/contracts'
 import { request, useAction, useResource } from '../../shared/api/client'
 import { useRoom } from '../../shared/realtime/room'
 import { Dialog, ErrorNote, MenuLink, Pending, countdown, localInput } from '../../shared/ui/controls'
 import { Link, navigate } from '../../shared/ui/navigation'
+import { dishEmoji } from './dishEmoji'
 import { RollReel } from './RollReel'
 import { openRollVoice, type RollVoice } from './rollAudio'
 
@@ -27,12 +28,31 @@ function prefersReducedMotion() {
 export function Decision() {
   const { room, base, refresh } = useRoom()
   const dishes = useResource<Dish[]>('/dishes')
-  const [category, setCategory] = useState('')
+  const allDishes = useMemo(() => dishes.data ?? [], [dishes.data])
+  const categories = useMemo(() => [...new Set(allDishes.map((item) => item.category))], [allDishes])
+  const counts = useMemo(() => {
+    const result: Record<string, number> = {}
+    for (const item of allDishes) result[item.category] = (result[item.category] ?? 0) + 1
+    return result
+  }, [allDishes])
+  // null means "not touched yet": every category is selected.
+  const [picked, setPicked] = useState<string[] | null>(null)
+  const [viewCategory, setViewCategory] = useState<string | null>(null)
   const [soundOn, setSoundOn] = useState(soundPreference)
   const [reel, setReel] = useState<{ dish: Dish; pool: Dish[] } | null>(null)
   const voice = useRef<RollVoice | null>(null)
   const { run, error, busy } = useAction()
   const dish = room.rolledDish
+  const selected = picked ?? categories
+  const allChecked = categories.length > 0 && categories.every((name) => selected.includes(name))
+
+  function toggleAll() {
+    setPicked(allChecked ? [] : categories)
+  }
+
+  function toggleCategory(name: string) {
+    setPicked(selected.includes(name) ? selected.filter((item) => item !== name) : [...selected, name])
+  }
 
   useEffect(() => () => voice.current?.close(), [])
 
@@ -73,10 +93,12 @@ export function Decision() {
     // Open the audio context inside the click handler so browsers allow the sound.
     releaseVoice()
     voice.current = openRollVoice(soundOn)
-    const pool = (dishes.data ?? []).filter((item) => !category || item.category === category)
+    const chosen = categories.filter((name) => selected.includes(name))
+    const pool = allDishes.filter((item) => chosen.includes(item.category))
     void run(async () => {
       try {
-        const rolled = await request<Dish>(base + '/roll', 'POST', category ? { category } : {})
+        if (!chosen.length) throw new Error('Chọn ít nhất một nhóm món để quay.')
+        const rolled = await request<Dish>(base + '/roll', 'POST', { categories: chosen })
         refresh()
         if (prefersReducedMotion() || pool.length < 2) {
           voice.current?.reveal()
@@ -101,15 +123,33 @@ export function Decision() {
   return (
     <section className="panel stack">
       <h2>Quay món</h2>
-      <label>
-        Nhóm món
-        <select value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">Tất cả</option>
-          {[...new Set(dishes.data?.map((d) => d.category))].map((c) => (
-            <option key={c}>{c}</option>
+      <fieldset className="category-filter">
+        <legend>Nhóm món</legend>
+        <label className="checkbox">
+          <input type="checkbox" checked={allChecked} onChange={toggleAll} />
+          Tất cả
+        </label>
+        <div className="category-list">
+          {categories.map((name) => (
+            <div className="category-row" key={name}>
+              <input
+                type="checkbox"
+                aria-label={'Chọn nhóm ' + name}
+                checked={selected.includes(name)}
+                onChange={() => toggleCategory(name)}
+              />
+              <button type="button" className="category-name" onClick={() => setViewCategory(name)}>
+                {dishEmoji(name)} {name} <span className="muted">· {counts[name]} món</span>
+              </button>
+            </div>
           ))}
-        </select>
-      </label>
+        </div>
+      </fieldset>
+      {categories.length > 0 && !selected.length && (
+        <p className="muted" role="status">
+          Chọn ít nhất một nhóm món để quay.
+        </p>
+      )}
       <ErrorNote error={dishes.error} retry={dishes.refresh} />
       <div className="highlight center stack">
         <Dices size={37} />
@@ -117,7 +157,7 @@ export function Decision() {
         {dish && <p>Kết quả mới nhất của nhóm</p>}
       </div>
       <div className="row">
-        <button className="button primary grow" disabled={busy || !!reel} onClick={roll}>
+        <button className="button primary grow" disabled={busy || !!reel || !selected.length} onClick={roll}>
           {dish ? 'Quay lại' : 'Quay ngay'}
         </button>
         <button
@@ -152,6 +192,23 @@ export function Decision() {
           canAccept={room.me.isHost && !room.poll}
           onAccept={() => acceptRoll(reel.dish)}
         />
+      )}
+      {viewCategory && (
+        <Dialog title={'Món nhóm ' + viewCategory} close={() => setViewCategory(null)}>
+          <p className="muted">{counts[viewCategory] ?? 0} món trong nhóm này.</p>
+          <ul className="category-dishes">
+            {allDishes
+              .filter((item) => item.category === viewCategory)
+              .map((item) => (
+                <li key={item.id}>
+                  <span aria-hidden="true">{dishEmoji(item.category)}</span> {item.name}
+                </li>
+              ))}
+          </ul>
+          <button type="button" className="button" onClick={() => setViewCategory(null)}>
+            Đóng
+          </button>
+        </Dialog>
       )}
     </section>
   )

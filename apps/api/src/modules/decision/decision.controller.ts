@@ -22,14 +22,20 @@ export class DecisionController {
   }
   @Post('rooms/:id/roll')
   async roll(@Param('id') id: string, @Who() guest: string, @Body() body: unknown) {
-    const { category } = z.object({ category: z.string().max(50).optional() }).parse(body ?? {})
+    const data = z
+      .object({
+        category: z.string().max(50).optional(),
+        categories: z.array(z.string().max(50)).max(50).optional(),
+      })
+      .parse(body ?? {})
+    const categories = data.categories?.length ? [...new Set(data.categories)] : data.category ? [data.category] : null
     const dish = await this.db.transaction(async (tx) => {
       const r = await member(tx, id, guest, true)
       requireState(['DRAFT', 'DECIDING', 'ORDERING'].includes(r.state))
       const [dish] = await tx.query(
         `SELECT dish_id AS id,name,category FROM dish_catalog
-        WHERE is_active AND ($1::text IS NULL OR category=$1) ORDER BY random() LIMIT 1`,
-        [category || null],
+        WHERE is_active AND ($1::text[] IS NULL OR category = ANY($1::text[])) ORDER BY random() LIMIT 1`,
+        [categories],
       )
       requireState(dish, 'Chưa có món thuộc nhóm này.')
       await tx.query('UPDATE room SET rolled_dish_id=$2 WHERE room_id=$1', [id, dish.id])

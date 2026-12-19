@@ -33,7 +33,29 @@ test('Rolling a dish plays the reel, can be skipped and lands on the server pick
   await soundOff.click()
   await expect(soundOn).toBeVisible()
 
-  await page.getByRole('button', { name: 'Quay ngay' }).click()
+  // Categories are checkboxes: "Tất cả" toggles them all, and the name opens the dish list.
+  const allBox = page.getByRole('checkbox', { name: 'Tất cả' })
+  await expect(allBox).toBeVisible()
+  await expect(allBox).toBeChecked()
+  await allBox.uncheck()
+  for (const box of await page.getByRole('checkbox').all()) await expect(box).not.toBeChecked()
+  await expect(page.getByRole('button', { name: 'Quay ngay' })).toBeDisabled()
+  await expect(page.getByText('Chọn ít nhất một nhóm món để quay.')).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Chọn nhóm Bún' }).check()
+  await page.getByRole('checkbox', { name: 'Chọn nhóm Cơm' }).check()
+
+  await page.getByRole('button', { name: /Bún/ }).click()
+  const dishesDialog = page.getByRole('dialog', { name: 'Món nhóm Bún' })
+  await expect(dishesDialog).toBeVisible()
+  await expect(dishesDialog).toContainText('Bún bò Huế')
+  await dishesDialog.getByRole('button', { name: 'Đóng', exact: true }).click()
+  await expect(dishesDialog).toBeHidden()
+
+  const [rollRequest] = await Promise.all([
+    page.waitForRequest((req) => req.url().endsWith('/roll') && req.method() === 'POST'),
+    page.getByRole('button', { name: 'Quay ngay' }).click(),
+  ])
+  expect((rollRequest.postDataJSON() as { categories: string[] }).categories.sort()).toEqual(['Bún', 'Cơm'])
   const dialog = page.getByRole('dialog', { name: 'Quay món' })
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('Đang quay…')
@@ -46,6 +68,8 @@ test('Rolling a dish plays the reel, can be skipped and lands on the server pick
   await expect(dialog).toContainText('Món nhóm vừa quay')
   await expect(dialog.locator('.reel-tile.winner')).toHaveCount(1)
   const winner = (await dialog.locator('.reel-tile.winner strong').innerText()).trim()
+  const dishes = (await (await page.request.get('/api/dishes')).json()) as { name: string; category: string }[]
+  expect(dishes.filter((d) => ['Bún', 'Cơm'].includes(d.category)).map((d) => d.name)).toContain(winner)
   await expect(dialog.getByRole('heading', { name: winner })).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Chọn ' + winner })).toBeVisible()
 
@@ -59,12 +83,14 @@ test('Rolling a dish plays the reel, can be skipped and lands on the server pick
   expect(grab.searchParams.get('search')).toBe(winner)
   expect(grab.searchParams.get('searchParameter')).toBe(winner)
   expect(grab.searchParams.get('support-deeplink')).toBe('true')
-  // ShopeeFood needs a delivery area: the button reveals a chooser, then the direct link appears.
+  // ShopeeFood needs a delivery area: the custom dropdown picks it, then the direct link appears.
   await dialog.getByRole('button', { name: 'ShopeeFood', exact: true }).click()
-  const areaSelect = dialog.getByLabel('Khu vực giao hàng ShopeeFood')
-  await expect(areaSelect).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Tìm trên ShopeeFood' })).toBeDisabled()
-  await areaSelect.selectOption('ha-noi')
+  const areaTrigger = dialog.getByRole('button', { name: /Khu vực giao hàng ShopeeFood/ })
+  await expect(areaTrigger).toBeVisible()
+  await areaTrigger.click()
+  await dialog.getByRole('option', { name: 'Hà Nội' }).click()
+  await expect(areaTrigger).toContainText('Hà Nội')
   const shopee = new URL((await dialog.getByRole('link', { name: 'Tìm trên ShopeeFood' }).getAttribute('href'))!)
   expect(shopee.origin + shopee.pathname).toBe('https://shopeefood.vn/ha-noi/danh-sach-dia-diem-giao-tan-noi')
   expect(shopee.searchParams.get('q')).toBe(winner)
