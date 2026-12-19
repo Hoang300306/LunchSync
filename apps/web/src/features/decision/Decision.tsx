@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Check, Dices, Plus, Trash2, Vote, Volume2, VolumeX } from 'lucide-react'
+import { Check, Dices, Plus, Square, SquareCheck, Trash2, Vote, Volume2, VolumeX } from 'lucide-react'
 import type { Dish, Favorite } from '@lunchsync/contracts'
 import { request, useAction, useResource } from '../../shared/api/client'
 import { useRoom } from '../../shared/realtime/room'
@@ -130,27 +130,50 @@ export function Decision() {
       <div className="category-filter" role="group" aria-labelledby="category-filter-title">
         <div className="category-head">
           <span className="category-title" id="category-filter-title">
-            Nhóm món
+            Nhóm món <span className="muted">· {categories.length} nhóm</span>
           </span>
-          <label className="checkbox">
-            <input type="checkbox" checked={allChecked} onChange={toggleAll} />
-            Tất cả
-          </label>
+          <button type="button" className="category-all" onClick={toggleAll}>
+            {allChecked ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />}
+            {allChecked ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+          </button>
         </div>
         <div className="category-list">
-          {categories.map((name) => (
-            <div className="category-row" key={name}>
-              <input
-                type="checkbox"
-                aria-label={'Chọn nhóm ' + name}
-                checked={selected.includes(name)}
-                onChange={() => toggleCategory(name)}
-              />
-              <button type="button" className="category-name" onClick={() => setViewCategory(name)}>
-                {dishEmoji(name)} {name} <span className="muted">· {counts[name]} món</span>
-              </button>
-            </div>
-          ))}
+          {categories.map((name) => {
+            const checked = selected.includes(name)
+            return (
+              <div
+                className={'category-pill' + (checked ? ' selected' : '')}
+                key={name}
+                onClick={() => toggleCategory(name)}
+              >
+                <button
+                  type="button"
+                  className="category-toggle"
+                  aria-label={name}
+                  aria-pressed={checked}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    toggleCategory(name)
+                  }}
+                >
+                  {checked ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />}
+                  <span aria-hidden="true">{dishEmoji(name)}</span>
+                  <span className="category-name-text">{name}</span>
+                </button>
+                <button
+                  type="button"
+                  className="category-count"
+                  aria-label={'Xem món nhóm ' + name}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    setViewCategory(name)
+                  }}
+                >
+                  · {counts[name]} món
+                </button>
+              </div>
+            )
+          })}
         </div>
       </div>
       {categories.length > 0 && !selected.length && (

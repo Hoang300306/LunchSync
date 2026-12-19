@@ -33,18 +33,22 @@ test('Rolling a dish plays the reel, can be skipped and lands on the server pick
   await soundOff.click()
   await expect(soundOn).toBeVisible()
 
-  // Categories are checkboxes: "Tất cả" toggles them all, and the name opens the dish list.
-  const allBox = page.getByRole('checkbox', { name: 'Tất cả' })
-  await expect(allBox).toBeVisible()
-  await expect(allBox).toBeChecked()
-  await allBox.uncheck()
-  for (const box of await page.getByRole('checkbox').all()) await expect(box).not.toBeChecked()
+  // Category pills: the header button clears them all, and each pill toggles itself.
+  const clearAll = page.getByRole('button', { name: 'Bỏ chọn tất cả' })
+  await expect(clearAll).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Bánh mì', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await clearAll.click()
+  for (const toggle of await page.locator('.category-toggle').all()) {
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  }
+  await expect(page.getByRole('button', { name: 'Chọn tất cả' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Quay ngay' })).toBeDisabled()
   await expect(page.getByText('Chọn ít nhất một nhóm món để quay.')).toBeVisible()
-  await page.getByRole('checkbox', { name: 'Chọn nhóm Bún' }).check()
-  await page.getByRole('checkbox', { name: 'Chọn nhóm Cơm' }).check()
+  await page.getByRole('button', { name: 'Bún', exact: true }).click()
+  await page.getByRole('button', { name: 'Cơm', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Bún', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
-  await page.getByRole('button', { name: /Bún/ }).click()
+  await page.getByRole('button', { name: 'Xem món nhóm Bún' }).click()
   const dishesDialog = page.getByRole('dialog', { name: 'Món nhóm Bún' })
   await expect(dishesDialog).toBeVisible()
   await expect(dishesDialog).toContainText('Bún bò Huế')
