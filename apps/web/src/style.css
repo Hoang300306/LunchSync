@@ -725,6 +725,66 @@ input::file-selector-button {
   border-radius: 10px;
   background: #edf4eb;
 }
+/* Decision result card: the history and sound controls sit inside the highlight box. */
+.decision-result {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.history-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid #c9d2c7;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.history-button:hover {
+  background: #f4f7ef;
+  border-color: var(--green);
+}
+.history-button svg {
+  width: 18px;
+  height: 18px;
+}
+.sound-button {
+  background: var(--paper);
+  border: 1px solid #c9d2c7;
+  border-radius: 12px;
+}
+.sound-button:hover {
+  background: var(--light);
+}
+.roll-history {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roll-history li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.roll-history li:last-child {
+  border-bottom: 0;
+}
+.roll-history strong {
+  display: block;
+  font-size: 16px;
+}
+.roll-history small {
+  display: block;
+  margin-top: 2px;
+}
 .currency {
   position: relative;
 }

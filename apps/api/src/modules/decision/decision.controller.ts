@@ -39,10 +39,32 @@ export class DecisionController {
       )
       requireState(dish, 'Chưa có món thuộc nhóm này.')
       await tx.query('UPDATE room SET rolled_dish_id=$2 WHERE room_id=$1', [id, dish.id])
+      await tx.query('INSERT INTO roll_history(room_id, participant_id, dish_id) VALUES ($1,$2,$3)', [
+        id,
+        r.participant_id,
+        dish.id,
+      ])
       return dish
     })
     this.events.room(id, 'decision.rolled')
     return dish
+  }
+  @Get('rooms/:id/rolls')
+  async rolls(@Param('id') id: string, @Who() guest: string) {
+    await member(this.db, id, guest)
+    return this.db.query(
+      `SELECT h.roll_id AS id, h.dish_id AS "dishId", d.name AS "dishName", d.category,
+        h.participant_id AS "participantId", p.display_name AS "displayName",
+        row_number() OVER (ORDER BY h.created_at, h.roll_id)::int AS "rollNumber",
+        h.created_at AS "createdAt"
+      FROM roll_history h
+      JOIN dish_catalog d ON d.dish_id = h.dish_id
+      JOIN participant p ON p.room_id = h.room_id AND p.participant_id = h.participant_id
+      WHERE h.room_id = $1
+      ORDER BY h.created_at DESC, h.roll_id DESC
+      LIMIT 100`,
+      [id],
+    )
   }
   @Post('rooms/:id/roll/accept')
   async accept(@Param('id') id: string, @Who() guest: string, @Body() body: unknown) {

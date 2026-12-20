@@ -64,8 +64,8 @@ test('Rolling a dish plays the reel, can be skipped and lands on the server pick
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('Đang quay…')
   await expect(dialog.locator('.reel-tile')).toHaveCount(56)
-  // The panel already knows the pick, so its label changed to "Quay lại" and stays locked during the reel.
-  await expect(page.getByRole('button', { name: 'Quay lại' })).toBeDisabled()
+  // The panel already knows the pick, so its label changed to "Quay lần nữa" and stays locked during the reel.
+  await expect(page.getByRole('button', { name: 'Quay lần nữa' })).toBeDisabled()
 
   // Clicking the backdrop skips straight to the result popup.
   await dialog.click({ position: { x: 20, y: 20 } })
@@ -104,6 +104,33 @@ test('Rolling a dish plays the reel, can be skipped and lands on the server pick
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('heading', { name: winner })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Chọn ' + winner })).toBeVisible()
+
+  // The result card shows who rolled last, the roll count and the history popup.
+  const historyButton = page.getByRole('button', { name: /^Lịch sử quay/ })
+  await expect(historyButton).toContainText('(1)')
+  await expect(page.getByText('Bạn vừa quay · Lần 1')).toBeVisible()
+  await historyButton.click()
+  const historyDialog = page.getByRole('dialog', { name: 'Lịch sử quay' })
+  await expect(historyDialog).toContainText(winner)
+  await expect(historyDialog).toContainText('Minh (bạn) · Lần 1')
+  await expect(historyDialog).toContainText('Mới nhất')
+  await historyDialog.getByRole('button', { name: 'Đóng', exact: true }).click()
+  await expect(historyDialog).toBeHidden()
+
+  // Rolling again appends a second entry and keeps the newest first.
+  await page.getByRole('button', { name: 'Quay lần nữa' }).click()
+  await expect(dialog).toBeVisible()
+  await dialog.click({ position: { x: 20, y: 20 } })
+  await expect(dialog).toContainText('Món nhóm vừa quay')
+  await dialog.getByRole('button', { name: 'Đóng' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(historyButton).toContainText('(2)')
+  await expect(page.getByText('Bạn vừa quay · Lần 2')).toBeVisible()
+  await historyButton.click()
+  await expect(historyDialog.locator('li')).toHaveCount(2)
+  await expect(historyDialog.locator('li').first()).toContainText('Mới nhất')
+  await expect(historyDialog.locator('li').first()).toContainText('Lần 2')
+  await historyDialog.getByRole('button', { name: 'Đóng', exact: true }).click()
 
   // Both sound samples are fetched and decode cleanly in the browser.
   const urls = [...new Set(audio)]

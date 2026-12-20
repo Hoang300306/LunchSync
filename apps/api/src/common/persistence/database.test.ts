@@ -43,7 +43,7 @@ for (const backend of testUrl ? ['PGlite', 'PostgreSQL'] : ['PGlite']) {
       const migrations = await db.query('SELECT filename FROM lunchsync_migration ORDER BY filename')
       assert.deepEqual(
         migrations.map((row) => row.filename.slice(0, 3)),
-        ['001', '002', '003', '004', '005', '006', '007', '008'],
+        ['001', '002', '003', '004', '005', '006', '007', '008', '009'],
       )
       const [catalog] = await db.query(`
         SELECT count(*) FILTER (WHERE is_active)::int AS active,
