@@ -15,7 +15,11 @@ if not exist "apps\api\node_modules\@nestjs\core\package.json" (
   if errorlevel 1 goto failed
 )
 if not exist "apps\api\dist\main.js" goto build
-if exist "apps\web\dist\index.html" goto serve
+if not exist "apps\web\dist\index.html" goto build
+rem Rebuild when sources are newer than the existing build, so a restarted CMD never runs stale API code.
+powershell.exe -NoProfile -NonInteractive -Command "$stamp=[Math]::Min((Get-Item 'apps\api\dist\main.js').LastWriteTimeUtc.Ticks,(Get-Item 'apps\web\dist\index.html').LastWriteTimeUtc.Ticks); $newest=(Get-ChildItem 'apps\api\src','apps\web\src','packages\contracts\src' -Recurse -File | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1).LastWriteTimeUtc.Ticks; $index=(Get-Item 'apps\web\index.html').LastWriteTimeUtc.Ticks; if ($index -gt $newest) { $newest=$index }; if ($newest -gt $stamp) { exit 1 } else { exit 0 }"
+if errorlevel 1 goto build
+goto serve
 :build
 call %RUN_PNPM% build
 if errorlevel 1 goto failed

@@ -1,0 +1,57 @@
+// ShopeeFood delivery areas from its public metadata (city name and url_rewrite_name).
+// Used to build working search links such as
+// https://shopeefood.vn/ha-noi/danh-sach-dia-diem-giao-tan-noi?q=<dish>
+export interface ShopeeArea {
+  name: string
+  slug: string
+}
+
+export const shopeeAreas: readonly ShopeeArea[] = [
+  { name: 'TP. HCM', slug: 'ho-chi-minh' },
+  { name: 'Hà Nội', slug: 'ha-noi' },
+  { name: 'Đà Nẵng', slug: 'da-nang' },
+  { name: 'Cần Thơ', slug: 'can-tho' },
+  { name: 'Hải Phòng', slug: 'hai-phong' },
+  { name: 'Huế', slug: 'hue' },
+  { name: 'Khánh Hoà', slug: 'khanh-hoa' },
+  { name: 'Đồng Nai', slug: 'dong-nai' },
+  { name: 'Nghệ An', slug: 'nghe-an' },
+  { name: 'Vũng Tàu', slug: 'vung-tau' },
+  { name: 'An Giang', slug: 'an-giang' },
+  { name: 'Bạc Liêu', slug: 'bac-lieu' },
+  { name: 'Bắc Giang', slug: 'bac-giang' },
+  { name: 'Bắc Ninh', slug: 'bac-ninh' },
+  { name: 'Bến Tre', slug: 'ben-tre' },
+  { name: 'Bình Dương', slug: 'binh-duong' },
+  { name: 'Bình Định', slug: 'binh-dinh' },
+  { name: 'Bình Phước', slug: 'binh-phuoc' },
+  { name: 'Bình Thuận', slug: 'binh-thuan' },
+  { name: 'Cà Mau', slug: 'ca-mau' },
+  { name: 'Đắk Lắk', slug: 'dak-lak' },
+  { name: 'Điện Biên', slug: 'dien-bien' },
+  { name: 'Đồng Tháp', slug: 'dong-thap' },
+  { name: 'Gia Lai', slug: 'gia-lai' },
+  { name: 'Hải Dương', slug: 'hai-duong' },
+  { name: 'Hậu Giang', slug: 'hau-giang' },
+  { name: 'Hưng Yên', slug: 'hung-yen' },
+  { name: 'Kiên Giang', slug: 'kien-giang' },
+  { name: 'Lâm Đồng', slug: 'lam-dong' },
+  { name: 'Long An', slug: 'long-an' },
+  { name: 'Nam Định', slug: 'nam-dinh' },
+  { name: 'Ninh Thuận', slug: 'ninh-thuan' },
+  { name: 'Phú Thọ', slug: 'phu-tho' },
+  { name: 'Phú Yên', slug: 'phu-yen' },
+  { name: 'Quảng Bình', slug: 'quang-binh' },
+  { name: 'Quảng Nam', slug: 'quang-nam' },
+  { name: 'Quảng Ngãi', slug: 'quang-ngai' },
+  { name: 'Quảng Ninh', slug: 'quang-ninh' },
+  { name: 'Sóc Trăng', slug: 'soc-trang' },
+  { name: 'Tây Ninh', slug: 'tay-ninh' },
+  { name: 'Thái Bình', slug: 'thai-binh' },
+  { name: 'Thái Nguyên', slug: 'thai-nguyen' },
+  { name: 'Thanh Hoá', slug: 'thanh-hoa' },
+  { name: 'Tiền Giang', slug: 'tien-giang' },
+  { name: 'Trà Vinh', slug: 'tra-vinh' },
+  { name: 'Vĩnh Long', slug: 'vinh-long' },
+  { name: 'Vĩnh Phúc', slug: 'vinh-phuc' },
+]

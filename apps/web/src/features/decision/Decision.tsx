@@ -1,59 +1,208 @@
-import { useState, type FormEvent } from 'react'
-import { Check, Dices, Plus, Trash2, Vote } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Check, Dices, Plus, Square, SquareCheck, Trash2, Vote, Volume2, VolumeX } from 'lucide-react'
 import type { Dish, Favorite } from '@lunchsync/contracts'
 import { request, useAction, useResource } from '../../shared/api/client'
 import { useRoom } from '../../shared/realtime/room'
 import { Dialog, ErrorNote, MenuLink, Pending, countdown, localInput } from '../../shared/ui/controls'
 import { Link, navigate } from '../../shared/ui/navigation'
+import { dishEmoji } from './dishEmoji'
+import { RollReel } from './RollReel'
+import { openRollVoice, type RollVoice } from './rollAudio'
+
+const SOUND_KEY = 'lunchsync:roll-sound'
+// The reveal sample runs for about 4.1 s; let its tail finish after the overlay closes.
+const REVEAL_TAIL_MS = 4400
+
+function soundPreference() {
+  try {
+    return localStorage.getItem(SOUND_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+function prefersReducedMotion() {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+}
 
 export function Decision() {
   const { room, base, refresh } = useRoom()
   const dishes = useResource<Dish[]>('/dishes')
-  const [category, setCategory] = useState('')
+  const allDishes = useMemo(() => dishes.data ?? [], [dishes.data])
+  const categories = useMemo(() => [...new Set(allDishes.map((item) => item.category))], [allDishes])
+  const counts = useMemo(() => {
+    const result: Record<string, number> = {}
+    for (const item of allDishes) result[item.category] = (result[item.category] ?? 0) + 1
+    return result
+  }, [allDishes])
+  // null means "not touched yet": every category is selected.
+  const [picked, setPicked] = useState<string[] | null>(null)
+  const [viewCategory, setViewCategory] = useState<string | null>(null)
+  const [soundOn, setSoundOn] = useState(soundPreference)
+  const [reel, setReel] = useState<{ dish: Dish; pool: Dish[] } | null>(null)
+  const voice = useRef<RollVoice | null>(null)
   const { run, error, busy } = useAction()
   const dish = room.rolledDish
+  const selected = picked ?? categories
+  const allChecked = categories.length > 0 && categories.every((name) => selected.includes(name))
+
+  function toggleAll() {
+    setPicked(allChecked ? [] : categories)
+  }
+
+  function toggleCategory(name: string) {
+    setPicked(selected.includes(name) ? selected.filter((item) => item !== name) : [...selected, name])
+  }
+
+  useEffect(() => () => voice.current?.close(), [])
+
+  const releaseVoice = useCallback((tailMs = 0) => {
+    const current = voice.current
+    if (!current) return
+    if (tailMs <= 0) {
+      voice.current = null
+      current.close()
+      return
+    }
+    window.setTimeout(() => {
+      if (voice.current === current) {
+        voice.current = null
+        current.close()
+      }
+    }, tailMs)
+  }, [])
+
+  const finishReel = useCallback(() => {
+    setReel(null)
+    releaseVoice(REVEAL_TAIL_MS)
+  }, [releaseVoice])
+
+  function toggleSound() {
+    const next = !soundOn
+    setSoundOn(next)
+    try {
+      localStorage.setItem(SOUND_KEY, next ? 'on' : 'off')
+    } catch {
+      // Private browsing can block storage; the choice then lasts until reload.
+    }
+    voice.current?.setEnabled(next)
+  }
+
+  function roll() {
+    if (busy || reel) return
+    // Open the audio context inside the click handler so browsers allow the sound.
+    releaseVoice()
+    voice.current = openRollVoice(soundOn)
+    const chosen = categories.filter((name) => selected.includes(name))
+    const pool = allDishes.filter((item) => chosen.includes(item.category))
+    void run(async () => {
+      try {
+        if (!chosen.length) throw new Error('Chọn ít nhất một nhóm món để quay.')
+        const rolled = await request<Dish>(base + '/roll', 'POST', { categories: chosen })
+        // Never show a dish outside the ticked categories, e.g. against an older API process.
+        if (!chosen.includes(rolled.category)) {
+          throw new Error('Món nhận được không thuộc nhóm đã chọn. Hãy khởi động lại máy chủ rồi thử lại.')
+        }
+        refresh()
+        if (prefersReducedMotion() || pool.length < 2) {
+          voice.current?.reveal()
+          releaseVoice(REVEAL_TAIL_MS)
+          return
+        }
+        setReel({ dish: rolled, pool })
+      } catch (rollError) {
+        releaseVoice()
+        throw rollError
+      }
+    })
+  }
+
+  function acceptRoll(target: Dish) {
+    void run(async () => {
+      await request(base + '/roll/accept', 'POST', { dishId: target.id })
+      refresh()
+      navigate(base)
+    })
+  }
   return (
     <section className="panel stack">
       <h2>Quay món</h2>
-      <label>
-        Nhóm món
-        <select value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">Tất cả</option>
-          {[...new Set(dishes.data?.map((d) => d.category))].map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
-      </label>
+      <div className="category-filter" role="group" aria-labelledby="category-filter-title">
+        <div className="category-head">
+          <span className="category-title" id="category-filter-title">
+            Nhóm món <span className="muted">· {categories.length} nhóm</span>
+          </span>
+          <button type="button" className="category-all" onClick={toggleAll}>
+            {allChecked ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />}
+            {allChecked ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+          </button>
+        </div>
+        <div className="category-list">
+          {categories.map((name) => {
+            const checked = selected.includes(name)
+            return (
+              <div
+                className={'category-pill' + (checked ? ' selected' : '')}
+                key={name}
+                onClick={() => toggleCategory(name)}
+              >
+                <button
+                  type="button"
+                  className="category-toggle"
+                  aria-label={name}
+                  aria-pressed={checked}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    toggleCategory(name)
+                  }}
+                >
+                  {checked ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />}
+                  <span aria-hidden="true">{dishEmoji(name)}</span>
+                  <span className="category-name-text">{name}</span>
+                </button>
+                <button
+                  type="button"
+                  className="category-count"
+                  aria-label={'Xem món nhóm ' + name}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    setViewCategory(name)
+                  }}
+                >
+                  · {counts[name]} món
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+      {categories.length > 0 && !selected.length && (
+        <p className="muted" role="status">
+          Chọn ít nhất một nhóm món để quay.
+        </p>
+      )}
       <ErrorNote error={dishes.error} retry={dishes.refresh} />
       <div className="highlight center stack">
         <Dices size={37} />
         <h2>{dish?.name ?? 'Hôm nay ăn gì?'}</h2>
         {dish && <p>Kết quả mới nhất của nhóm</p>}
       </div>
-      <button
-        className="button primary"
-        disabled={busy}
-        onClick={() =>
-          run(async () => {
-            await request(base + '/roll', 'POST', category ? { category } : {})
-            refresh()
-          })
-        }
-      >
-        {dish ? 'Quay lại' : 'Quay ngay'}
-      </button>
-      {dish && room.me.isHost && !room.poll && (
+      <div className="row">
+        <button className="button primary grow" disabled={busy || !!reel || !selected.length} onClick={roll}>
+          {dish ? 'Quay lại' : 'Quay ngay'}
+        </button>
         <button
-          className="button soft"
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              await request(base + '/roll/accept', 'POST', { dishId: dish.id })
-              refresh()
-              navigate(base)
-            })
-          }
+          type="button"
+          className="icon-button"
+          aria-label={soundOn ? 'Tắt tiếng khi quay' : 'Bật tiếng khi quay'}
+          aria-pressed={soundOn}
+          onClick={toggleSound}
         >
+          {soundOn ? <Volume2 /> : <VolumeX />}
+        </button>
+      </div>
+      {dish && room.me.isHost && !room.poll && (
+        <button className="button soft" disabled={busy} onClick={() => acceptRoll(dish)}>
           Chọn {dish.name}
         </button>
       )}
@@ -63,6 +212,35 @@ export function Decision() {
         </Link>
       )}
       <ErrorNote error={error} />
+      {reel && (
+        <RollReel
+          dish={reel.dish}
+          pool={reel.pool}
+          voice={voice.current}
+          soundOn={soundOn}
+          onToggleSound={toggleSound}
+          onDone={finishReel}
+          canAccept={room.me.isHost && !room.poll}
+          onAccept={() => acceptRoll(reel.dish)}
+        />
+      )}
+      {viewCategory && (
+        <Dialog title={'Món nhóm ' + viewCategory} close={() => setViewCategory(null)}>
+          <p className="muted">{counts[viewCategory] ?? 0} món trong nhóm này.</p>
+          <ul className="category-dishes">
+            {allDishes
+              .filter((item) => item.category === viewCategory)
+              .map((item) => (
+                <li key={item.id}>
+                  <span aria-hidden="true">{dishEmoji(item.category)}</span> {item.name}
+                </li>
+              ))}
+          </ul>
+          <button type="button" className="button" onClick={() => setViewCategory(null)}>
+            Đóng
+          </button>
+        </Dialog>
+      )}
     </section>
   )
 }

@@ -3,6 +3,7 @@ import { ArrowRight, ChevronRight, Clock3, CookingPot, Hash, Plus, QrCode, Users
 import { defaultPolicy, type Me, type Policy, type Room, type RoomState } from '@lunchsync/contracts'
 import { request, useAction, useResource } from '../../shared/api/client'
 import { ErrorNote, localDate, localInput } from '../../shared/ui/controls'
+import { Select } from '../../shared/ui/Select'
 import { Back, Link, navigate } from '../../shared/ui/navigation'
 
 export const statusLabel: Record<RoomState, string> = {
@@ -119,6 +120,10 @@ export function Home() {
 }
 
 export function PolicyFields({ policy }: { policy: Policy }) {
+  const modes = [
+    { value: 'EQUAL', label: 'Chia đều' },
+    { value: 'PROPORTIONAL', label: 'Theo tiền món' },
+  ]
   return (
     <fieldset className="stack">
       <div className="columns">
@@ -128,13 +133,7 @@ export function PolicyFields({ policy }: { policy: Policy }) {
             ['voucherMode', 'Cách chia giảm giá'],
           ] as const
         ).map(([name, label]) => (
-          <label key={name}>
-            {label}
-            <select name={name} defaultValue={policy[name]}>
-              <option value="EQUAL">Chia đều</option>
-              <option value="PROPORTIONAL">Theo tiền món</option>
-            </select>
-          </label>
+          <Select key={name} label={label} name={name} defaultValue={policy[name]} options={modes} />
         ))}
       </div>
       <label className="checkbox">
