@@ -55,6 +55,21 @@ cloudflared tunnel --url http://127.0.0.1:3000
 | An | Nhập mã ở trang chủ, bấm **Tham gia**, điền `An` rồi **Vào phòng**. | Cả hai cửa sổ hiện **Thành viên (2)**. An không có nút mở đặt món. |
 | Minh | Chọn **Tài khoản nhận tiền**. Dùng BIN `970436`, số mẫu `00123456789`, tên `TAI KHOAN MAU` rồi **Lưu tài khoản**. | Ứng dụng trở về phòng. Các số mẫu chỉ dùng để kiểm tra hiển thị VietQR. |
 
+## Quay món để gợi ý hoặc chốt nhanh (tùy chọn)
+
+Dùng khi cả nhóm muốn có gợi ý ngay thay vì bình chọn. Làm sau mục 1, trước khi mở đặt món.
+
+| Cửa sổ | Thao tác | Dấu hiệu đúng |
+| --- | --- | --- |
+| Minh | Trong phòng, bấm **Quay món**. Chọn các **Nhóm món** muốn quay (bấm viên để bật/tắt, bấm **· N món** để xem danh sách món của nhóm) rồi bấm **Quay ngay**. | Băng cuộn kiểu mở hộp hiện các món trong nhóm, có tiếng “tạch” khi ô lướt qua vạch; nút loa bên phải bật/tắt âm thanh. Trong lúc băng còn chạy, cửa sổ An **chưa** thấy tên món hay dòng “Minh vừa quay”. |
+| Minh | Chờ băng dừng tự nhiên, hoặc bấm vào chỗ bất kỳ (hay nhấn **Esc**) để bỏ qua. | Popup hiện món vừa quay, liên kết **Google Maps**, **GrabFood**, **ShopeeFood** (bấm ShopeeFood để chọn khu vực giao hàng) và hai nút **Chọn &lt;món&gt;**, **Đóng**. |
+| An | Quan sát cửa sổ mình ngay lúc Minh bỏ qua. | An chỉ thấy tên món, dòng “Minh vừa quay ra &lt;món&gt;” và số **Lịch sử quay (1)** khi băng đã dừng hoặc bị bỏ qua. |
+| Cả hai | Bấm **Lịch sử quay** để mở danh sách. | Lượt mới nhất có nhãn *Mới nhất*, ghi người quay và **Lần 1**; mỗi phòng giữ tối đa 50 lượt gần nhất, số **Lần N** vẫn tăng đều sau đó. |
+
+![Popup kết quả quay kèm liên kết tìm quán](demo/roll.png)
+
+Xong phần này, Minh bấm **Chọn &lt;món&gt;**, quay lại phòng bấm **Mở đặt món** rồi tiếp tục từ bước thêm món ở mục 2 (có thể bỏ qua các bước bình chọn).
+
 ## 2. Bình chọn và đặt món chung
 
 1. Minh bấm **Tạo bình chọn**, điền `Bếp Xanh` và `Cơm nhà`, sau đó **Bắt đầu bình chọn**.
