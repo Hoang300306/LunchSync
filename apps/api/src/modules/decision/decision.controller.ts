@@ -6,7 +6,7 @@ import { Database, type Queryable } from '../../common/persistence'
 import { Realtime } from '../../subsystems/realtime'
 import { host, member } from '../session/room-store'
 import { transition } from '../session/state'
-import { finishPoll } from './poll.service'
+import { finishPoll, revealRoll, ROLL_HISTORY_LIMIT } from './poll.service'
 
 @Controller()
 export class DecisionController {
@@ -39,10 +39,45 @@ export class DecisionController {
       )
       requireState(dish, 'Chưa có món thuộc nhóm này.')
       await tx.query('UPDATE room SET rolled_dish_id=$2 WHERE room_id=$1', [id, dish.id])
-      return dish
+      // Pending until the roller finishes or skips the reel: the room stays on the previous dish.
+      const [pending] = await tx.query(
+        'INSERT INTO roll_history(room_id, participant_id, dish_id) VALUES ($1,$2,$3) RETURNING roll_id',
+        [id, r.participant_id, dish.id],
+      )
+      return { ...dish, rollId: pending.roll_id as string }
     })
-    this.events.room(id, 'decision.rolled')
     return dish
+  }
+  @Post('rooms/:id/roll/reveal')
+  async reveal(@Param('id') id: string, @Who() guest: string, @Body() body: unknown) {
+    const { rollId } = z.object({ rollId: uuid }).parse(body ?? {})
+    const revealed = await this.db.transaction(async (tx) => {
+      const r = await member(tx, id, guest, true)
+      const [roll] = await tx.query('SELECT participant_id FROM roll_history WHERE roll_id=$1 AND room_id=$2', [
+        uuid.parse(rollId),
+        id,
+      ])
+      requireState(roll && roll.participant_id === r.participant_id, 'Lượt quay không thuộc về bạn.')
+      return revealRoll(tx, id, uuid.parse(rollId))
+    })
+    if (revealed) this.events.room(id, 'decision.rolled')
+    return ok
+  }
+  @Get('rooms/:id/rolls')
+  async rolls(@Param('id') id: string, @Who() guest: string) {
+    await member(this.db, id, guest)
+    return this.db.query(
+      `SELECT h.roll_id AS id, h.dish_id AS "dishId", d.name AS "dishName", d.category,
+        h.participant_id AS "participantId", p.display_name AS "displayName",
+        h.roll_number AS "rollNumber", h.created_at AS "createdAt"
+      FROM roll_history h
+      JOIN dish_catalog d ON d.dish_id = h.dish_id
+      JOIN participant p ON p.room_id = h.room_id AND p.participant_id = h.participant_id
+      WHERE h.room_id = $1 AND h.revealed_at IS NOT NULL
+      ORDER BY h.roll_number DESC
+      LIMIT $2`,
+      [id, ROLL_HISTORY_LIMIT],
+    )
   }
   @Post('rooms/:id/roll/accept')
   async accept(@Param('id') id: string, @Who() guest: string, @Body() body: unknown) {

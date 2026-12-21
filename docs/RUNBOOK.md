@@ -21,7 +21,7 @@ pnpm start
 1. Trên Windows, mở Docker Desktop, đợi Linux Engine sẵn sàng và chạy [Start-LunchSync-Docker.cmd](../Start-LunchSync-Docker.cmd). Lần đầu, nếu chưa có tệp `.env` và volume của dự án, tệp CMD sẽ tạo mật khẩu riêng. Nếu chạy thủ công, sao chép `.env.example` thành `.env` khi chưa có tệp này, đặt `POSTGRES_PASSWORD` thành chuỗi chữ và số ngẫu nhiên dài rồi chạy `docker compose up --build -d --wait`. Giữ tệp này riêng, ngoài Git và ZIP. Nếu đã có volume, hãy dùng lại tệp `.env` cũ.
 2. Mở đúng [http://localhost:8080/](http://localhost:8080/) và kiểm tra [API qua Nginx](http://localhost:8080/api/health). Dùng địa chỉ trùng `PUBLIC_ORIGIN` vì các yêu cầu ghi và kết nối thời gian thực phụ thuộc vào origin. Khi đổi `WEB_PORT`, cập nhật cả `PUBLIC_ORIGIN`. PostgreSQL nghe trên `127.0.0.1:5434`. Dữ liệu ở volume `lunchsync_lunchsync-db`, độc lập với bản PGlite cổng 3000. Dừng bằng `docker compose stop`. Chạy lại tệp CMD khi cần. Sau khi sửa mã nguồn, chạy `docker compose up --build -d --wait` để dựng lại image.
 3. Nếu dùng PostgreSQL có sẵn, tạo một database trống dành riêng cho ứng dụng. Đặt `DATABASE_URL` trong shell chạy API. Các biến trong `.env` dành cho Compose. API đọc biến môi trường của tiến trình. Dùng URL đúng quyền tạo bảng, index, hàm và trigger ở lần chạy migration.
-4. Khi API khởi động, tám migration và danh mục món được áp dụng tự động. Có 16 bảng thiết kế và một bảng biên lai tùy chọn. Không sửa migration đã chạy. Tạo tệp đánh số tiếp theo khi thay đổi lược đồ.
+4. Khi API khởi động, mười migration và danh mục món được áp dụng tự động. Có 16 bảng thiết kế, một bảng biên lai tùy chọn và bảng lịch sử quay. Không sửa migration đã chạy. Tạo tệp đánh số tiếp theo khi thay đổi lược đồ.
 
 ## Kiểm thử có thể chạy lại
 

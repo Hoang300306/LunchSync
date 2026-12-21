@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common'
 import { schedule, type ScheduledTask } from 'node-cron'
 import { Database } from '../../common/persistence'
-import { finishPoll } from '../../modules/decision/poll.service'
+import { finishPoll, revealRoll } from '../../modules/decision/poll.service'
 import { transition } from '../../modules/session/state'
 import { Realtime } from '../realtime'
 
@@ -70,7 +70,22 @@ export class SessionScheduler implements OnApplicationBootstrap, OnModuleDestroy
       if (changes.pollClosed) this.events.room(id, 'poll.closed')
       if (changes.pollClosed || changes.locked) this.events.room(id, 'room.stateChanged')
     }
+    await this.revealStaleRolls()
     await this.remind()
+  }
+
+  // A roller who closes the tab mid-spin must not keep the result hidden forever.
+  private async revealStaleRolls() {
+    const stale = await this.db.query(
+      "SELECT roll_id, room_id FROM roll_history WHERE revealed_at IS NULL AND created_at < now() - interval '30 seconds'",
+    )
+    for (const { roll_id: rollId, room_id: roomId } of stale) {
+      const revealed = await this.db.transaction(async (tx) => {
+        await tx.query('SELECT room_id FROM room WHERE room_id=$1 FOR UPDATE', [roomId])
+        return revealRoll(tx, roomId, rollId)
+      })
+      if (revealed) this.events.room(roomId, 'decision.rolled')
+    }
   }
 
   async remind() {

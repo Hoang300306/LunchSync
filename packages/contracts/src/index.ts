@@ -83,6 +83,16 @@ export interface JoinRoom {
   pin: string
   displayName?: string
 }
+export interface RollHistoryEntry {
+  id: string
+  dishId: string
+  dishName: string
+  category: string
+  participantId: string
+  displayName: string
+  rollNumber: number
+  createdAt: string
+}
 export interface OrderItem {
   id: string
   participantId: string

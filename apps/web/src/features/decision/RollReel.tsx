@@ -30,16 +30,19 @@ interface Props {
   soundOn: boolean
   onToggleSound: () => void
   onDone: () => void
+  onReveal?: () => void
   canAccept?: boolean
   onAccept?: () => void
 }
 
-export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone, canAccept, onAccept }: Props) {
+export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone, onReveal, canAccept, onAccept }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const stripRef = useRef<HTMLDivElement>(null)
   const finishedRef = useRef(false)
   const landedRef = useRef(false)
   const settleRef = useRef<() => void>(() => {})
+  const onRevealRef = useRef(onReveal)
+  onRevealRef.current = onReveal
   const [landed, setLanded] = useState(false)
   const [shopeeOpen, setShopeeOpen] = useState(false)
   const [area, setArea] = useState(savedShopeeArea)
@@ -83,6 +86,7 @@ export function RollReel({ dish, pool, voice, soundOn, onToggleSound, onDone, ca
       landedRef.current = true
       setLanded(true)
       voice?.reveal()
+      onRevealRef.current?.()
     }
     settleRef.current = reveal
     place(0)

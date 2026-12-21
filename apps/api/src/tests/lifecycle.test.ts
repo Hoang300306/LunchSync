@@ -430,3 +430,50 @@ test('Mở lại trước quyết toán, hủy phòng và vô hiệu PIN', async
   await new Browser().denied('POST', '/rooms/join', { pin: room.pin, displayName: 'Bình' })
   assert.ok(!(await host.get<RoomSummary[]>('/me/history')).some((r) => r.id === room.id))
 })
+
+test('Roll stays hidden until revealed and history keeps the newest 50', async () => {
+  const host = new Browser(),
+    member = new Browser()
+  const room = await createRoom(host)
+  const path = '/rooms/' + room.id
+  await host.post(path + '/open')
+
+  // Pending roll: neither the room nor the history shows it yet.
+  const pending = await host.post<{ id: string; name: string; rollId: string }>(path + '/roll', {})
+  assert.equal(typeof pending.rollId, 'string')
+  assert.equal((await host.get<Room>(path)).rolledDish, null)
+  assert.deepEqual(await host.get(path + '/rolls'), [])
+  await host.post(path + '/roll/reveal', { rollId: pending.rollId })
+  assert.equal((await host.get<Room>(path)).rolledDish?.id, pending.id)
+  const [firstEntry] = await host.get<{ rollNumber: number; dishName: string }[]>(path + '/rolls')
+  assert.equal(firstEntry.rollNumber, 1)
+  assert.equal(firstEntry.dishName, pending.name)
+
+  // Someone who abandoned the reel is revealed by the scheduler after the grace period.
+  const abandoned = await host.post<{ id: string; rollId: string }>(path + '/roll', {})
+  await app
+    .get(Database)
+    .query("UPDATE roll_history SET created_at = now() - interval '1 minute' WHERE roll_id=$1", [abandoned.rollId])
+  await app.get(SessionScheduler).recoverOnStartup()
+  assert.equal((await host.get<Room>(path)).rolledDish?.id, abandoned.id)
+
+  // Only the roller can reveal their own roll.
+  await member.post('/rooms/join', { pin: room.pin, displayName: 'An' })
+  const memberRoll = await member.post<{ rollId: string }>(path + '/roll', {})
+  await host.denied('POST', path + '/roll/reveal', { rollId: memberRoll.rollId }, 409)
+  await member.post(path + '/roll/reveal', { rollId: memberRoll.rollId })
+
+  // 50 more reveals: the table keeps 50 rows but the counter keeps growing.
+  for (let i = 0; i < 50; i++) {
+    const rolled = await member.post<{ rollId: string }>(path + '/roll', {})
+    await member.post(path + '/roll/reveal', { rollId: rolled.rollId })
+  }
+  const history = await member.get<{ rollNumber: number }[]>(path + '/rolls')
+  assert.equal(history.length, 50)
+  assert.equal(history[0].rollNumber, 53)
+  assert.equal(history[49].rollNumber, 4)
+  const [{ count }] = await app
+    .get(Database)
+    .query('SELECT count(*)::int AS count FROM roll_history WHERE room_id=$1', [room.id])
+  assert.equal(count, 50)
+})

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Check, Dices, Plus, Square, SquareCheck, Trash2, Vote, Volume2, VolumeX } from 'lucide-react'
-import type { Dish, Favorite } from '@lunchsync/contracts'
+import { Check, Dices, History, Plus, Square, SquareCheck, Trash2, Vote, Volume2, VolumeX } from 'lucide-react'
+import type { Dish, Favorite, RollHistoryEntry } from '@lunchsync/contracts'
 import { request, useAction, useResource } from '../../shared/api/client'
 import { useRoom } from '../../shared/realtime/room'
 import { Dialog, ErrorNote, MenuLink, Pending, countdown, localInput } from '../../shared/ui/controls'
@@ -26,8 +26,9 @@ function prefersReducedMotion() {
 }
 
 export function Decision() {
-  const { room, base, refresh } = useRoom()
+  const { room, base, refresh, revision } = useRoom()
   const dishes = useResource<Dish[]>('/dishes')
+  const rolls = useResource<RollHistoryEntry[]>(base + '/rolls', revision)
   const allDishes = useMemo(() => dishes.data ?? [], [dishes.data])
   const categories = useMemo(() => [...new Set(allDishes.map((item) => item.category))], [allDishes])
   const counts = useMemo(() => {
@@ -38,13 +39,24 @@ export function Decision() {
   // null means "not touched yet": every category is selected.
   const [picked, setPicked] = useState<string[] | null>(null)
   const [viewCategory, setViewCategory] = useState<string | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [soundOn, setSoundOn] = useState(soundPreference)
-  const [reel, setReel] = useState<{ dish: Dish; pool: Dish[] } | null>(null)
+  const [reel, setReel] = useState<{ dish: Dish; pool: Dish[]; rollId: string } | null>(null)
   const voice = useRef<RollVoice | null>(null)
   const { run, error, busy } = useAction()
   const dish = room.rolledDish
   const selected = picked ?? categories
   const allChecked = categories.length > 0 && categories.every((name) => selected.includes(name))
+  const rollList = rolls.data ?? []
+  const latestRoll = rollList[0]
+  const rollCount = latestRoll?.rollNumber ?? 0
+  const subtitle = latestRoll
+    ? latestRoll.participantId === room.me.id
+      ? `Bạn vừa quay · Lần ${latestRoll.rollNumber}`
+      : `${latestRoll.displayName} vừa quay ra ${latestRoll.dishName}`
+    : dish
+      ? 'Kết quả mới nhất của nhóm'
+      : ''
 
   function toggleAll() {
     setPicked(allChecked ? [] : categories)
@@ -98,18 +110,23 @@ export function Decision() {
     void run(async () => {
       try {
         if (!chosen.length) throw new Error('Chọn ít nhất một nhóm món để quay.')
-        const rolled = await request<Dish>(base + '/roll', 'POST', { categories: chosen })
+        const rolled = await request<Dish & { rollId?: string }>(base + '/roll', 'POST', { categories: chosen })
         // Never show a dish outside the ticked categories, e.g. against an older API process.
         if (!chosen.includes(rolled.category)) {
           throw new Error('Món nhận được không thuộc nhóm đã chọn. Hãy khởi động lại máy chủ rồi thử lại.')
         }
-        refresh()
-        if (prefersReducedMotion() || pool.length < 2) {
+        // The pick stays hidden from the room until this client reveals it.
+        const reveal = async () => {
+          if (rolled.rollId) await request(base + '/roll/reveal', 'POST', { rollId: rolled.rollId }).catch(() => undefined)
+          refresh()
+        }
+        if (prefersReducedMotion() || pool.length < 2 || !rolled.rollId) {
+          await reveal()
           voice.current?.reveal()
           releaseVoice(REVEAL_TAIL_MS)
           return
         }
-        setReel({ dish: rolled, pool })
+        setReel({ dish: rolled, pool, rollId: rolled.rollId })
       } catch (rollError) {
         releaseVoice()
         throw rollError
@@ -182,25 +199,30 @@ export function Decision() {
         </p>
       )}
       <ErrorNote error={dishes.error} retry={dishes.refresh} />
-      <div className="highlight center stack">
-        <Dices size={37} />
-        <h2>{dish?.name ?? 'Hôm nay ăn gì?'}</h2>
-        {dish && <p>Kết quả mới nhất của nhóm</p>}
+      <div className="highlight decision-result">
+        <div className="spread">
+          <button type="button" className="history-button" onClick={() => setHistoryOpen(true)}>
+            <History aria-hidden="true" /> Lịch sử quay{rollCount ? ` (${rollCount})` : ''}
+          </button>
+          <button
+            type="button"
+            className="icon-button sound-button"
+            aria-label={soundOn ? 'Tắt tiếng khi quay' : 'Bật tiếng khi quay'}
+            aria-pressed={soundOn}
+            onClick={toggleSound}
+          >
+            {soundOn ? <Volume2 /> : <VolumeX />}
+          </button>
+        </div>
+        <div className="center stack">
+          <Dices size={37} />
+          <h2>{dish?.name ?? 'Hôm nay ăn gì?'}</h2>
+          {subtitle && <p>{subtitle}</p>}
+        </div>
       </div>
-      <div className="row">
-        <button className="button primary grow" disabled={busy || !!reel || !selected.length} onClick={roll}>
-          {dish ? 'Quay lại' : 'Quay ngay'}
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={soundOn ? 'Tắt tiếng khi quay' : 'Bật tiếng khi quay'}
-          aria-pressed={soundOn}
-          onClick={toggleSound}
-        >
-          {soundOn ? <Volume2 /> : <VolumeX />}
-        </button>
-      </div>
+      <button className="button primary" disabled={busy || !!reel || !selected.length} onClick={roll}>
+        {dish ? 'Quay lần nữa' : 'Quay ngay'}
+      </button>
       {dish && room.me.isHost && !room.poll && (
         <button className="button soft" disabled={busy} onClick={() => acceptRoll(dish)}>
           Chọn {dish.name}
@@ -220,6 +242,11 @@ export function Decision() {
           soundOn={soundOn}
           onToggleSound={toggleSound}
           onDone={finishReel}
+          onReveal={() => {
+            void request(base + '/roll/reveal', 'POST', { rollId: reel.rollId })
+              .catch(() => undefined)
+              .then(() => refresh())
+          }}
           canAccept={room.me.isHost && !room.poll}
           onAccept={() => acceptRoll(reel.dish)}
         />
@@ -237,6 +264,31 @@ export function Decision() {
               ))}
           </ul>
           <button type="button" className="button" onClick={() => setViewCategory(null)}>
+            Đóng
+          </button>
+        </Dialog>
+      )}
+      {historyOpen && (
+        <Dialog title="Lịch sử quay" close={() => setHistoryOpen(false)}>
+          {!rollList.length ? (
+            <p className="muted">Chưa có lượt quay nào trong phòng này.</p>
+          ) : (
+            <ul className="roll-history">
+              {rollList.map((entry, index) => (
+                <li key={entry.id}>
+                  <div className="grow">
+                    <strong>{entry.dishName}</strong>
+                    <small>
+                      {entry.participantId === room.me.id ? entry.displayName + ' (bạn)' : entry.displayName} · Lần{' '}
+                      {entry.rollNumber}
+                    </small>
+                  </div>
+                  {index === 0 && <span className="tag">Mới nhất</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" className="button" onClick={() => setHistoryOpen(false)}>
             Đóng
           </button>
         </Dialog>

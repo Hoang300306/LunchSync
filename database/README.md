@@ -1,4 +1,4 @@
-# PostgreSQL · 16 bảng gốc và bảng biên lai
+# PostgreSQL · 16 bảng gốc, bảng biên lai và lịch sử quay
 
 Mô hình gốc ở hình 4.5, tr. 112 và từ điển dữ liệu tr. 113–120. Mỗi dòng dưới là một bước migration đề xuất. Chạy theo thứ tự trên một cơ sở dữ liệu trống ở CI. Thứ tự xây tính năng có thể khác thứ tự tạo bảng.
 
@@ -14,8 +14,10 @@ Mô hình gốc ở hình 4.5, tr. 112 và từ điển dữ liệu tr. 113–12
 | 006 | `payment_profile`, `settlement` | Một hồ sơ nhận tiền mỗi guest. Một hóa đơn mỗi phòng, lưu `policy_snapshot` kiểu JSONB, `receipt_total` và `r_host` có dấu. |
 | 007 | `payment`, `payment_history` | Duy nhất theo phòng và người trả. `amount_due ≥ 0`. Lưu `transfer_ref`, `is_waived`, thời điểm và lịch sử thay đổi, gồm người thao tác cùng lý do từ chối. |
 | 008 | `payment_receipt` | Tùy chọn một ảnh JPEG cho từng dòng lịch sử báo chuyển. Khóa chính `history_id` tham chiếu `payment_history`. Chỉ trả ảnh qua API có kiểm quyền. |
+| 009 | `roll_history` | Mỗi lượt quay món lưu phòng, người quay, món và thời điểm. Dùng cho nút “Lịch sử quay (N)” ở S06; đọc bằng `GET /rooms/{id}/rolls` (chỉ thành viên). |
+| 010 | `roll_history` (chờ công bố) | Thêm `revealed_at` và `roll_number` (đánh số tuyệt đối “Lần N”, backfill dữ liệu cũ). Lượt quay nằm chờ đến khi người quay xong/skip mới công bố; mỗi phòng giữ 50 mục gần nhất, mục cũ hơn bị xoá nhưng số đếm trên nút vẫn tăng. |
 
-Ngoài 17 bảng nghiệp vụ, `lunchsync_migration` lưu tên, checksum và thời điểm áp dụng migration. Mỗi lần API khởi động sẽ áp dụng migration mới và nạp danh mục món. Dữ liệu demo ở `seeds/meal-89.sql` chỉ dùng cho kiểm thử riêng.
+Ngoài 18 bảng nghiệp vụ, `lunchsync_migration` lưu tên, checksum và thời điểm áp dụng migration. Mỗi lần API khởi động sẽ áp dụng migration mới và nạp danh mục món. Dữ liệu demo ở `seeds/meal-89.sql` chỉ dùng cho kiểm thử riêng.
 
 ## Tính toàn vẹn
 

@@ -6,7 +6,7 @@
 
 Căn cứ vào báo cáo cuối kỳ `LunchSync_Final_Report.pdf` (lưu riêng ngoài kho mã nguồn), nhất là tr. 4–17, 64–74, 103–120 và 121–136. Số trang trong bộ tài liệu là **trang in**. Cộng 3 để tra số trang của trình đọc PDF. Ví dụ, thuật toán tr. 89 nằm ở trang PDF 92.
 
-Mã nguồn hiện có React, NestJS, bộ hợp đồng TypeScript, 8 migration SQL và kiểm thử tự động. Bản HTML ở thư mục gốc lưu kế hoạch ban đầu. Ứng dụng chạy qua máy chủ. Các quyết định khi viết mã và giới hạn bản thử được cập nhật ở [hướng dẫn chạy](docs/RUNBOOK.md).
+Mã nguồn hiện có React, NestJS, bộ hợp đồng TypeScript, 10 migration SQL và kiểm thử tự động. Bản HTML ở thư mục gốc lưu kế hoạch ban đầu. Ứng dụng chạy qua máy chủ. Các quyết định khi viết mã và giới hạn bản thử được cập nhật ở [hướng dẫn chạy](docs/RUNBOOK.md).
 
 - **Theo thiết kế** ở tr. 65–71, dùng MVC phân lớp, tách dịch vụ tính tiền và ba hệ thống con. React SPA + Tailwind CSS phục vụ điện thoại và máy tính. NestJS chạy REST, Socket.IO và tác vụ theo giờ. PostgreSQL giữ dữ liệu và hạn chốt.
 - **Đề xuất triển khai** là một monorepo TypeScript dùng pnpm workspaces, Vite cho web và một ứng dụng NestJS chia module theo nghiệp vụ. Cả hai dùng chung kiểu dữ liệu API và sự kiện. Có thể cập nhật hợp đồng, client và server trong cùng một pull request.
