@@ -3,6 +3,28 @@ import type { Queryable } from '../../common/persistence'
 import { found, requireState } from '../../common/http'
 import { transition } from '../session/state'
 
+export const ROLL_HISTORY_LIMIT = 50
+
+// Both callers already hold the room lock, so the next number is always unique.
+export async function revealRoll(tx: Queryable, roomId: string, rollId: string) {
+  const [row] = await tx.query(
+    `UPDATE roll_history h SET revealed_at = clock_timestamp(),
+      roll_number = COALESCE((SELECT max(o.roll_number) FROM roll_history o WHERE o.room_id = h.room_id), 0) + 1
+    WHERE h.roll_id = $1 AND h.room_id = $2 AND h.revealed_at IS NULL
+    RETURNING h.roll_number`,
+    [rollId, roomId],
+  )
+  if (!row) return false
+  await tx.query(
+    `DELETE FROM roll_history WHERE room_id = $1 AND revealed_at IS NOT NULL AND roll_id NOT IN (
+      SELECT roll_id FROM roll_history WHERE room_id = $1 AND revealed_at IS NOT NULL
+      ORDER BY roll_number DESC LIMIT $2
+    )`,
+    [roomId, ROLL_HISTORY_LIMIT],
+  )
+  return true
+}
+
 // Every caller already holds the parent room lock, including the scheduler.
 export async function finishPoll(tx: Queryable, roomId: string, actor: string | null, choice?: string) {
   const [poll] = await tx.query("SELECT poll_id FROM poll WHERE room_id=$1 AND state='OPEN'", [roomId])

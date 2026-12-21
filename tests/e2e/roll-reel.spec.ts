@@ -64,8 +64,8 @@ test('Rolling a dish plays the reel, can be skipped and lands on the server pick
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('Đang quay…')
   await expect(dialog.locator('.reel-tile')).toHaveCount(56)
-  // The panel already knows the pick, so its label changed to "Quay lần nữa" and stays locked during the reel.
-  await expect(page.getByRole('button', { name: 'Quay lần nữa' })).toBeDisabled()
+  // The roll button stays locked during the reel; the label changes to "Quay lần nữa" only after the reveal.
+  await expect(page.getByRole('button', { name: 'Quay ngay' })).toBeDisabled()
 
   // Clicking the backdrop skips straight to the result popup.
   await dialog.click({ position: { x: 20, y: 20 } })
@@ -150,4 +150,52 @@ test('Rolling a dish plays the reel, can be skipped and lands on the server pick
   expect(durations).toContain(0.15)
   expect(durations).toContain(4.12)
   expect(errors).toEqual([])
+})
+
+test('Other members see the dish only after the roller finishes or skips', async ({ page, browser }) => {
+  await page.goto('/')
+  const created = await (
+    await page.request.post('/api/rooms', {
+      data: {
+        displayName: 'Minh',
+        name: 'Bữa trưa chờ quay',
+        cutOffTime: new Date(Date.now() + 3600_000).toISOString(),
+      },
+    })
+  ).json()
+  const id: string = created.id
+  expect((await page.request.post('/api/rooms/' + id + '/open', { data: {} })).ok()).toBeTruthy()
+
+  const guestContext = await browser.newContext()
+  const guest = await guestContext.newPage()
+  await guest.goto('/')
+  expect((await guest.request.post('/api/rooms/join', { data: { pin: created.pin, displayName: 'An' } })).ok()).toBeTruthy()
+  await guest.goto('/rooms/' + id + '/decision')
+  await expect(guest.getByRole('heading', { name: 'Hôm nay ăn gì?' })).toBeVisible()
+
+  await page.goto('/rooms/' + id + '/decision')
+  await page.getByRole('button', { name: 'Quay ngay' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Quay món' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('Đang quay…')
+
+  // While the reel is still spinning, the guest sees neither the pick nor the notification.
+  await guest.waitForTimeout(700)
+  await expect(guest.getByRole('heading', { name: 'Hôm nay ăn gì?' })).toBeVisible()
+  await expect(guest.getByText(/vừa quay/)).toHaveCount(0)
+  await expect(guest.getByRole('button', { name: /^Lịch sử quay/ })).not.toContainText('(')
+
+  // Skipping reveals the dish to the whole room at that moment.
+  await dialog.click({ position: { x: 20, y: 20 } })
+  await expect(dialog).toContainText('Món nhóm vừa quay')
+  const winner = (await dialog.locator('.reel-tile.winner strong').innerText()).trim()
+  await expect(guest.getByRole('heading', { name: winner })).toBeVisible()
+  await expect(guest.getByText('Minh vừa quay ra ' + winner)).toBeVisible()
+  await expect(guest.getByRole('button', { name: /^Lịch sử quay/ })).toContainText('(1)')
+
+  await guest.getByRole('button', { name: /^Lịch sử quay/ }).click()
+  const history = guest.getByRole('dialog', { name: 'Lịch sử quay' })
+  await expect(history).toContainText('Minh · Lần 1')
+  await expect(history).toContainText('Mới nhất')
+  await guestContext.close()
 })

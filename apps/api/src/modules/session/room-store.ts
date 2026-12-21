@@ -67,11 +67,22 @@ export async function pollFor(db: Queryable, id: string, participantId: string):
 }
 export async function readRoom(db: Queryable, id: string, guestId: string): Promise<Room> {
   const access = await member(db, id, guestId)
+  // While a roll is still spinning, the room keeps showing the previous revealed dish.
   const [info] = await db.query(
     `SELECT r.room_id AS id,r.name,r.state,r.pin,r.url,r.cut_off_time AS "cutOffTime",
     r.restaurant_name AS "restaurantName", r.restaurant_link AS "restaurantLink",r.chosen_dish AS "chosenDish",
     CASE WHEN d.dish_id IS NULL THEN NULL ELSE json_build_object('id',d.dish_id,'name',d.name,'category',d.category) END AS "rolledDish"
-    FROM room r LEFT JOIN dish_catalog d ON d.dish_id=r.rolled_dish_id WHERE r.room_id=$1`,
+    FROM room r
+    LEFT JOIN LATERAL (
+      SELECT CASE
+        WHEN EXISTS (SELECT 1 FROM roll_history h WHERE h.room_id = r.room_id AND h.revealed_at IS NULL)
+        THEN (SELECT h2.dish_id FROM roll_history h2 WHERE h2.room_id = r.room_id AND h2.revealed_at IS NOT NULL
+          ORDER BY h2.roll_number DESC LIMIT 1)
+        ELSE r.rolled_dish_id
+      END AS dish_id
+    ) shown ON true
+    LEFT JOIN dish_catalog d ON d.dish_id = shown.dish_id
+    WHERE r.room_id=$1`,
     [id],
   )
   const members = await participants(db, id)

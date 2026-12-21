@@ -41,7 +41,7 @@ export function Decision() {
   const [viewCategory, setViewCategory] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [soundOn, setSoundOn] = useState(soundPreference)
-  const [reel, setReel] = useState<{ dish: Dish; pool: Dish[] } | null>(null)
+  const [reel, setReel] = useState<{ dish: Dish; pool: Dish[]; rollId: string } | null>(null)
   const voice = useRef<RollVoice | null>(null)
   const { run, error, busy } = useAction()
   const dish = room.rolledDish
@@ -49,6 +49,7 @@ export function Decision() {
   const allChecked = categories.length > 0 && categories.every((name) => selected.includes(name))
   const rollList = rolls.data ?? []
   const latestRoll = rollList[0]
+  const rollCount = latestRoll?.rollNumber ?? 0
   const subtitle = latestRoll
     ? latestRoll.participantId === room.me.id
       ? `Bạn vừa quay · Lần ${latestRoll.rollNumber}`
@@ -109,18 +110,23 @@ export function Decision() {
     void run(async () => {
       try {
         if (!chosen.length) throw new Error('Chọn ít nhất một nhóm món để quay.')
-        const rolled = await request<Dish>(base + '/roll', 'POST', { categories: chosen })
+        const rolled = await request<Dish & { rollId?: string }>(base + '/roll', 'POST', { categories: chosen })
         // Never show a dish outside the ticked categories, e.g. against an older API process.
         if (!chosen.includes(rolled.category)) {
           throw new Error('Món nhận được không thuộc nhóm đã chọn. Hãy khởi động lại máy chủ rồi thử lại.')
         }
-        refresh()
-        if (prefersReducedMotion() || pool.length < 2) {
+        // The pick stays hidden from the room until this client reveals it.
+        const reveal = async () => {
+          if (rolled.rollId) await request(base + '/roll/reveal', 'POST', { rollId: rolled.rollId }).catch(() => undefined)
+          refresh()
+        }
+        if (prefersReducedMotion() || pool.length < 2 || !rolled.rollId) {
+          await reveal()
           voice.current?.reveal()
           releaseVoice(REVEAL_TAIL_MS)
           return
         }
-        setReel({ dish: rolled, pool })
+        setReel({ dish: rolled, pool, rollId: rolled.rollId })
       } catch (rollError) {
         releaseVoice()
         throw rollError
@@ -196,7 +202,7 @@ export function Decision() {
       <div className="highlight decision-result">
         <div className="spread">
           <button type="button" className="history-button" onClick={() => setHistoryOpen(true)}>
-            <History aria-hidden="true" /> Lịch sử quay{rollList.length ? ` (${rollList.length})` : ''}
+            <History aria-hidden="true" /> Lịch sử quay{rollCount ? ` (${rollCount})` : ''}
           </button>
           <button
             type="button"
@@ -236,6 +242,11 @@ export function Decision() {
           soundOn={soundOn}
           onToggleSound={toggleSound}
           onDone={finishReel}
+          onReveal={() => {
+            void request(base + '/roll/reveal', 'POST', { rollId: reel.rollId })
+              .catch(() => undefined)
+              .then(() => refresh())
+          }}
           canAccept={room.me.isHost && !room.poll}
           onAccept={() => acceptRoll(reel.dish)}
         />

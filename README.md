@@ -50,7 +50,7 @@ Theo chính sách làm tròn mặc định, An chuyển **41.000 đồng**. Minh
 | --- | --- |
 | Web | [React, Vite, Tailwind CSS](apps/web/README.md) |
 | API và đồng bộ | [NestJS, Socket.IO](apps/api/README.md) · [Kiểu dữ liệu và 25 use case](packages/contracts/README.md) |
-| Dữ liệu | [PostgreSQL 17, PGlite, 9 migration](database/README.md) |
+| Dữ liệu | [PostgreSQL 17, PGlite, 10 migration](database/README.md) |
 | Kiểm thử | [Các trường hợp chia tiền](tests/SPLIT-CASES.md) · [Nghiệm thu](tests/uat/README.md) · [Kiểm thử trình duyệt](tests/e2e/meal.spec.ts) |
 | Thiết kế | [Cấu trúc dự án](ARCHITECTURE.md) · [Kế hoạch triển khai](docs/PLAN.md) |
 
